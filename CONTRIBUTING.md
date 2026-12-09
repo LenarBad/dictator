@@ -1,6 +1,6 @@
 # Contributing
 
-Dictator is offline Russian dictation for the desktop tray (Tauri 2 + local GigaAM): macOS Apple Silicon and Windows x64.
+Dictator is offline Russian dictation: the desktop tray (Tauri 2 + local GigaAM) for macOS Apple Silicon and Windows x64, plus a native Android app (Kotlin, same sherpa-onnx engine).
 
 ## Before you open a PR
 
@@ -10,7 +10,7 @@ Dictator is offline Russian dictation for the desktop tray (Tauri 2 + local Giga
 
 ## Scope
 
-- Supported targets: macOS 12+ Apple Silicon and Windows 10 1809+ x64. Code on a Mac; Windows artifacts come from GitHub Actions ([docs/WINDOWS.md](docs/WINDOWS.md))
+- Supported targets: macOS 12+ Apple Silicon, Windows 10 1809+ x64, Android 10+ arm64. Code on a Mac; Windows and Android artifacts come from GitHub Actions ([docs/WINDOWS.md](docs/WINDOWS.md), [docs/ANDROID.md](docs/ANDROID.md))
 - Keep recognition fully local — no cloud STT, analytics, or phone-home
 - Prefer small, focused PRs with a short “why”
 

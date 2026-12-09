@@ -40,6 +40,10 @@ Release builds use Hardened Runtime with entitlements needed for the WebView/ONN
 
 See [docs/INSTALL.md](docs/INSTALL.md). Trust is: open source + your own build, or the zip/exe attached to a GitHub Release you choose to trust.
 
+### Android
+
+Sideloaded APK from GitHub Releases (not on the Play Store), signed with the repository's public sideload key (`android/sideload.jks`) — anyone can rebuild and re-sign; treat trust like the unsigned desktop builds. The app declares **no INTERNET permission**: microphone, POST_NOTIFICATIONS, and a microphone-type foreground service only, recognition on-device via sherpa-onnx JNI. On-device traces mirror the desktop: clipboard (when paste is enabled) and notification previews. Architecture: [docs/ANDROID.md](docs/ANDROID.md).
+
 ### Data that can remain on the machine
 
 - **Clipboard** — full recognized text until something else overwrites it

@@ -6,13 +6,13 @@
 
 Speak — the text appears. On-device Russian STT. No cloud, no account.
 
-**Офлайн** · **Русский** · **Без аккаунта** · **macOS 12+ · Apple Silicon** · **Windows 10+ x64**
+**Офлайн** · **Русский** · **Без аккаунта** · **macOS 12+ · Apple Silicon** · **Windows 10+ x64** · **Android 10+ (arm64)**
 
 <p align="center">
   <img src="docs/hero.svg" alt="Запись: волна, таймер, хоткей. Текст появляется в Заметках." width="720">
 </p>
 
-**[Скачать](https://github.com/LenarBad/dictator/releases/latest)** — Mac: `Dictator-macos-aarch64.app.zip`; Windows: `Dictator-windows-x64.exe` (около 290 МБ, программа и модель вместе).
+**[Скачать](https://github.com/LenarBad/dictator/releases/latest)** — Mac: `Dictator-macos-aarch64.app.zip`; Windows: `Dictator-windows-x64.exe` (около 290 МБ, программа и модель вместе). Android: `Dictator-android-arm64.apk` в [релизах с тегом `android-v*`](https://github.com/LenarBad/dictator/releases).
 
 `⌃⇧D` / `Ctrl+Shift+D` начинает запись. Сверху экрана бежит волна. Ещё раз — текст в активном поле.
 
@@ -58,11 +58,23 @@ Speak — the text appears. On-device Russian STT. No cloud, no account.
 
 После установки приложение **не ходит в интернет**.
 
+### Android
+
+**Android 10+ (API 29), только `arm64-v8a`.** APK скачивается с GitHub, в Play Store не выходит.
+
+1. Скачайте `Dictator-android-arm64.apk` из [релизов с тегом `android-v*`](https://github.com/LenarBad/dictator/releases) и установите (разрешите неизвестные источники)
+2. Пройдите мастер: включите Dictator как клавиатуру («Языки и ввод») и разрешите микрофон
+3. Выберите Dictator голосовой клавиатурой в поле ввода — говорите, текст появится там, где курсор
+
+Плитка Quick Settings — диктовка в буфер обмена («Скопировано, вставьте»). Gboard и Samsung Keyboard свой микрофон сторонним приложениям не отдают — это ограничение Android, не баг Dictator. Подробности: [docs/ANDROID.md](docs/ANDROID.md).
+
 Подробно и FAQ: **[docs/INSTALL.md](docs/INSTALL.md)**. Сборка из исходников (Mac): **[docs/BUILD.md](docs/BUILD.md)**. Угрозы: **[SECURITY.md](SECURITY.md)**. Заметки по Windows: **[docs/WINDOWS.md](docs/WINDOWS.md)**.
 
 ## English
 
 Offline Russian dictation: speak, and the text is pasted into the focused field. Recognition runs on-device with [GigaAM-v3](https://github.com/salute-developers/GigaAM) (MIT). **macOS 12+ on Apple Silicon and Windows 10 1809+ x64.** Settings can label turns as «Спикер 1» and «Спикер 2»; that option is off by default and does not recognize names.
+
+Android 10+ (arm64) gets a native app: a voice keyboard that commits text into the focused field, plus a Quick Settings tile that copies to the clipboard. Sideload `Dictator-android-arm64.apk` from the `android-v*` releases; it is not on the Play Store. See [docs/ANDROID.md](docs/ANDROID.md).
 
 Download from [Releases](https://github.com/LenarBad/dictator/releases/latest): `Dictator-macos-aarch64.app.zip` or `Dictator-windows-x64.exe`. The Mac build is ad-hoc signed, so Gatekeeper will warn; on Windows, SmartScreen will warn (no Authenticode). Enable the microphone (and on Mac, Accessibility). A recording pill appears at the top of the screen while you speak.
 
