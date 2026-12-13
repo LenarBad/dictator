@@ -78,6 +78,16 @@ done
 if [[ -d "$RELEASE_DIR/resources" ]]; then
   cp -R "$RELEASE_DIR/resources" "$STAGE/resources"
 fi
+# tauri-build 2.6 counts a fixed number of parents from OUT_DIR. Rust 1.100
+# uses build/<pkg>/<hash>/out, so the models land in release/build/resources.
+if [[ ! -d "$STAGE/resources" && -d "$RELEASE_DIR/build/resources" ]]; then
+  cp -R "$RELEASE_DIR/build/resources" "$STAGE/resources"
+fi
+# Same files the NSIS bundler reads from the source tree.
+if [[ ! -f "$STAGE/resources/gigaam/encoder.int8.onnx" && -d "$DESKTOP/src-tauri/resources/gigaam" ]]; then
+  mkdir -p "$STAGE/resources"
+  cp -R "$DESKTOP/src-tauri/resources/." "$STAGE/resources/"
+fi
 
 if [[ ! -f "$STAGE/resources/gigaam/encoder.int8.onnx" && ! -f "$STAGE/gigaam/encoder.int8.onnx" ]]; then
   echo "package-windows: GigaAM model missing from portable stage" >&2
