@@ -147,7 +147,7 @@ fn write_dictation_clipboard(text: &str) -> Result<(), String> {
 fn write_clipboard(text: &str, exclude_history: bool) -> Result<(), String> {
     let _clip = Clipboard::new_attempts(10).map_err(|err| format!("clipboard open: {err}"))?;
     formats::Unicode
-        .write_clipboard(text)
+        .write_clipboard(&text)
         .map_err(|err| format!("clipboard write: {err}"))?;
     if exclude_history {
         if let Err(err) = exclude_from_clipboard_history() {
@@ -391,7 +391,7 @@ fn run_keyboard_hook() -> Result<(), String> {
         let mut msg = MSG::default();
         loop {
             // 0 is WM_QUIT, negative is an error. Both should leave the loop.
-            if GetMessageW(&mut msg, None, 0, 0) <= 0 {
+            if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
                 break;
             }
             let _ = TranslateMessage(&msg);
