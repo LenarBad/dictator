@@ -16,7 +16,7 @@ Speak — the text appears. On-device Russian STT. No cloud, no account.
 
 `⌃⇧D` / `Ctrl+Shift+D` начинает запись. Сверху экрана бежит волна. Ещё раз — текст в активном поле.
 
-Распознавание: [GigaAM-v3](https://github.com/salute-developers/GigaAM) (Sber, MIT), полностью на компьютере. Оболочка — [Tauri 2](https://tauri.app), Python не нужен. Intel Mac, Windows ARM и Linux — позже.
+Распознавание: [GigaAM-v3](https://github.com/salute-developers/GigaAM) (Sber, MIT), полностью на компьютере. Знаки препинания и заглавные буквы приходят из модели, отдельной правки текста нет. Оболочка — [Tauri 2](https://tauri.app), Python не нужен. Intel Mac, Windows ARM и Linux — позже.
 
 В настройках «Диктовка» есть «Разделять говорящих» — выключено по умолчанию. В диалоге появятся подписи «Спикер 1» и «Спикер 2»; имена не распознаются.
 

@@ -27,17 +27,20 @@ pub fn capture_frontmost() -> Option<FocusTarget> {
 pub fn deliver_text(
     app: &AppHandle,
     text: &str,
-    paste: bool,
-    restore: Option<&FocusTarget>,
-) -> Result<(), String> {
-    let _ = restore;
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<&FocusTarget>,
+) -> Result<crate::platform::Delivery, String> {
+    let _ = (only_original, start);
     app.clipboard()
         .write_text(text)
         .map_err(|err| err.to_string())?;
-    if paste {
-        return Err("paste is only wired on macOS in this build; text is on the clipboard".into());
+    if !paste_enabled {
+        return Ok(crate::platform::Delivery::Clipboard(
+            crate::platform::ClipboardNotice::CopyOnly,
+        ));
     }
-    Ok(())
+    Err("paste is only wired on macOS and Windows in this build; text is on the clipboard".into())
 }
 
 pub fn notify(title: &str, message: &str) {

@@ -11,6 +11,23 @@ pub const DEFAULT_MODEL: &str = "v3_e2e_rnnt";
 pub struct Settings {
     pub hotkey: String,
     pub paste_enabled: bool,
+    /// Paste only when the frontmost app is still the one from recording start.
+    /// Old settings files omit this and stay off: paste into the focused field,
+    /// or the clipboard when nothing is focused.
+    #[serde(default)]
+    pub paste_only_original_field: bool,
+    /// Drop «э-э» and «мм». Old settings files omit this and stay on.
+    #[serde(default = "default_true")]
+    pub strip_fillers: bool,
+    /// Hold a modifier to dictate. Old settings files omit this and stay on.
+    #[serde(default = "default_true")]
+    pub ptt_enabled: bool,
+    /// `right_command`, `left_command`, `right_control`, `left_control`, `right_option`.
+    #[serde(default = "default_ptt_key")]
+    pub ptt_key: String,
+    /// A second short tap locks the hold so release does not stop. Old files stay on.
+    #[serde(default = "default_true")]
+    pub ptt_double_tap_lock: bool,
     pub microphone_name: Option<String>,
     pub model_name: String,
     pub preload_model: bool,
@@ -35,6 +52,11 @@ impl Default for Settings {
         Self {
             hotkey: DEFAULT_HOTKEY.to_string(),
             paste_enabled: true,
+            paste_only_original_field: false,
+            strip_fillers: true,
+            ptt_enabled: true,
+            ptt_key: default_ptt_key(),
+            ptt_double_tap_lock: true,
             microphone_name: None,
             model_name: DEFAULT_MODEL.to_string(),
             preload_model: true,
@@ -80,6 +102,9 @@ impl Settings {
 
     pub fn normalize(&mut self) {
         self.diarization_speakers = self.speaker_clusters();
+        if crate::ptt::PttKey::parse(&self.ptt_key).is_none() {
+            self.ptt_key = default_ptt_key();
+        }
     }
 
     pub fn save(&self) -> Result<PathBuf, String> {
@@ -132,9 +157,42 @@ mod tests {
         assert!(!settings.diarization_enabled);
         assert_eq!(settings.diarization_speakers, -1);
         assert!(!settings.diarization_chunked);
+        assert!(settings.strip_fillers);
+        assert!(settings.ptt_enabled);
+        assert!(settings.ptt_double_tap_lock);
+        assert_eq!(settings.ptt_key, default_ptt_key());
         assert_eq!(settings.hotkey, "ctrl+alt+d");
         assert!(!settings.paste_enabled);
+        assert!(!settings.paste_only_original_field);
         assert_eq!(settings.max_recording_seconds, 90.0);
+    }
+
+    #[test]
+    fn strip_fillers_can_be_turned_off() {
+        let raw = r#"{
+            "hotkey": "ctrl+shift+d",
+            "paste_enabled": true,
+            "paste_only_original_field": true,
+            "strip_fillers": false,
+            "model_name": "v3_e2e_rnnt",
+            "preload_model": true,
+            "max_recording_seconds": 180.0
+        }"#;
+        let settings: Settings = serde_json::from_str(raw).expect("settings");
+        assert!(!settings.strip_fillers);
+        assert!(settings.paste_only_original_field);
+        assert!(Settings::default().strip_fillers);
+        assert!(!Settings::default().paste_only_original_field);
+        assert!(Settings::default().ptt_enabled);
+        assert!(Settings::default().ptt_double_tap_lock);
+    }
+
+    #[test]
+    fn unknown_ptt_key_falls_back_to_the_platform_default() {
+        let mut settings = Settings::default();
+        settings.ptt_key = "mouse".into();
+        settings.normalize();
+        assert_eq!(settings.ptt_key, default_ptt_key());
     }
 
     #[test]
@@ -152,6 +210,14 @@ mod tests {
 
 fn default_diarization_speakers() -> i32 {
     -1
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_ptt_key() -> String {
+    crate::ptt::PttKey::platform_default().as_str().to_string()
 }
 
 pub fn is_macos_conflict_hotkey(combo: &str) -> bool {

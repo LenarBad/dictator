@@ -78,7 +78,7 @@ impl Engine {
                 parts.push(text);
             }
         }
-        Ok(parts.join(" ").trim().to_string())
+        Ok(join_asr_chunks(&parts))
     }
 
     fn ensure_recognizer(&mut self) -> Result<&OfflineRecognizer, String> {
@@ -147,7 +147,13 @@ fn decode_chunk(
     let result = stream
         .get_result()
         .ok_or_else(|| "sherpa-onnx returned no result".to_string())?;
+    // Model already emits punctuation/capitals; only trim edges, never strip marks.
     Ok(result.text.trim().to_string())
+}
+
+/// Join ASR chunk texts. Keeps model punctuation; only collapses the seam to a space.
+fn join_asr_chunks(parts: &[String]) -> String {
+    parts.join(" ").trim().to_string()
 }
 
 fn resolve_model_dir() -> Result<PathBuf, String> {
@@ -217,6 +223,13 @@ mod tests {
     }
 
     #[test]
+    fn join_asr_chunks_keeps_punctuation() {
+        let parts = vec!["Привет, мир!".to_string(), "Как дела?".to_string()];
+        assert_eq!(join_asr_chunks(&parts), "Привет, мир! Как дела?");
+        assert_eq!(join_asr_chunks(&[", да.".to_string()]), ", да.");
+    }
+
+    #[test]
     fn transcribes_official_example_when_model_present() {
         let wav =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gigaam-example.wav");
@@ -229,6 +242,34 @@ mod tests {
         assert!(
             lower.contains("похвал") && lower.contains("лукоморья"),
             "{text}"
+        );
+        assert!(
+            text.contains(',') || text.contains('.'),
+            "expected model punctuation in {text:?}"
+        );
+        assert!(
+            text.chars().any(|c| matches!(c, 'А'..='Я' | 'Ё')),
+            "expected a capital Cyrillic letter in {text:?}"
+        );
+    }
+
+    #[test]
+    fn transcribes_punct_hello_when_model_present() {
+        let wav = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/punct-hello.wav");
+        if !wav.is_file() || resolve_model_dir().is_err() {
+            return;
+        }
+        let mut engine = Engine::new().expect("engine");
+        let text = engine.transcribe(&wav).expect("transcribe");
+        let lower = text.to_lowercase();
+        assert!(lower.contains("привет") && lower.contains("дела"), "{text}");
+        assert!(
+            text.contains('?') || text.contains('!') || text.contains(','),
+            "expected boundary punctuation in {text:?}"
+        );
+        assert!(
+            text.chars().any(|c| matches!(c, 'А'..='Я' | 'Ё')),
+            "expected a capital Cyrillic letter in {text:?}"
         );
     }
 }

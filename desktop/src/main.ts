@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { mountDictionary } from "./dictionary.ts";
 import { comboFromKeyboardEvent, formatHotkey, modifierTokens } from "./format.ts";
 
 type AppStatus = "idle" | "recording" | "transcribing";
@@ -10,6 +11,11 @@ let keptRecordingLimit = 180;
 type Settings = {
   hotkey: string;
   paste_enabled: boolean;
+  paste_only_original_field: boolean;
+  strip_fillers: boolean;
+  ptt_enabled: boolean;
+  ptt_key: string;
+  ptt_double_tap_lock: boolean;
   microphone_name: string | null;
   model_name: string;
   preload_model: boolean;
@@ -212,6 +218,11 @@ function applyPermissions(state: Pick<UiState, "accessibility_trusted" | "microp
 function fillForm(state: UiState) {
   const hotkey = document.querySelector<HTMLInputElement>("#hotkey");
   const paste = document.querySelector<HTMLInputElement>("#paste_enabled");
+  const originalField = document.querySelector<HTMLInputElement>("#paste_only_original_field");
+  const fillers = document.querySelector<HTMLInputElement>("#strip_fillers");
+  const ptt = document.querySelector<HTMLInputElement>("#ptt_enabled");
+  const pttKey = document.querySelector<HTMLSelectElement>("#ptt_key");
+  const pttLock = document.querySelector<HTMLInputElement>("#ptt_double_tap_lock");
   const preload = document.querySelector<HTMLInputElement>("#preload_model");
   const diarization = document.querySelector<HTMLInputElement>("#diarization_enabled");
   const speakers = document.querySelector<HTMLSelectElement>("#diarization_speakers");
@@ -219,6 +230,13 @@ function fillForm(state: UiState) {
   if (hotkey) hotkey.value = state.settings.hotkey;
   setText("#hotkey-display", formatHotkey(state.settings.hotkey));
   if (paste) paste.checked = state.settings.paste_enabled;
+  if (originalField) originalField.checked = state.settings.paste_only_original_field;
+  syncPasteOptions();
+  if (fillers) fillers.checked = state.settings.strip_fillers;
+  if (ptt) ptt.checked = state.settings.ptt_enabled;
+  if (pttKey) pttKey.value = PTT_HINT[state.settings.ptt_key] ? state.settings.ptt_key : "right_command";
+  if (pttLock) pttLock.checked = state.settings.ptt_double_tap_lock;
+  syncPttOptions();
   if (preload) preload.checked = state.settings.preload_model;
   if (diarization) diarization.checked = state.settings.diarization_enabled;
   if (speakers) {
@@ -238,6 +256,12 @@ function fillForm(state: UiState) {
 function readForm(): Settings {
   const hotkey = document.querySelector<HTMLInputElement>("#hotkey")?.value.trim() ?? "";
   const paste = document.querySelector<HTMLInputElement>("#paste_enabled")?.checked ?? true;
+  const originalField =
+    document.querySelector<HTMLInputElement>("#paste_only_original_field")?.checked ?? false;
+  const fillers = document.querySelector<HTMLInputElement>("#strip_fillers")?.checked ?? true;
+  const ptt = document.querySelector<HTMLInputElement>("#ptt_enabled")?.checked ?? true;
+  const pttKey = document.querySelector<HTMLSelectElement>("#ptt_key")?.value ?? "right_command";
+  const pttLock = document.querySelector<HTMLInputElement>("#ptt_double_tap_lock")?.checked ?? true;
   const preload = document.querySelector<HTMLInputElement>("#preload_model")?.checked ?? true;
   const diarization =
     document.querySelector<HTMLInputElement>("#diarization_enabled")?.checked ?? false;
@@ -251,6 +275,11 @@ function readForm(): Settings {
   return {
     hotkey,
     paste_enabled: paste,
+    paste_only_original_field: originalField,
+    strip_fillers: fillers,
+    ptt_enabled: ptt,
+    ptt_key: pttKey,
+    ptt_double_tap_lock: pttLock,
     microphone_name: mic === "" ? null : mic,
     model_name: "v3_e2e_rnnt",
     preload_model: preload,
@@ -272,6 +301,35 @@ function showFormStatus(message: string, error = false) {
     toastTimer = window.setTimeout(() => {
       el.hidden = true;
     }, 1600);
+  }
+}
+
+const PTT_HINT: Record<string, string> = {
+  right_command: "Правый ⌘",
+  left_command: "Левый ⌘",
+  right_control: "Правый Ctrl",
+  left_control: "Левый Ctrl",
+  right_option: "Правый Option / Alt",
+};
+
+function syncPasteOptions() {
+  const enabled = document.querySelector<HTMLInputElement>("#paste_enabled")?.checked ?? true;
+  const guard = document.querySelector<HTMLInputElement>("#paste_only_original_field");
+  if (!guard) return;
+  guard.disabled = !enabled;
+  guard.closest(".row")?.classList.toggle("muted", !enabled);
+}
+
+function syncPttOptions() {
+  const enabled = document.querySelector<HTMLInputElement>("#ptt_enabled")?.checked ?? true;
+  const key = document.querySelector<HTMLSelectElement>("#ptt_key")?.value ?? "right_command";
+  const hint = document.querySelector<HTMLElement>("#ptt-hint");
+  if (hint) hint.textContent = PTT_HINT[key] ?? PTT_HINT.right_command;
+  for (const id of ["#ptt_key", "#ptt_double_tap_lock"]) {
+    const control = document.querySelector<HTMLInputElement | HTMLSelectElement>(id);
+    if (!control) continue;
+    control.disabled = !enabled;
+    control.closest(".row")?.classList.toggle("muted", !enabled);
   }
 }
 
@@ -353,6 +411,11 @@ function previewState(): UiState {
     settings: {
       hotkey: "ctrl+shift+d",
       paste_enabled: true,
+      paste_only_original_field: false,
+      strip_fillers: true,
+      ptt_enabled: true,
+      ptt_key: "right_command",
+      ptt_double_tap_lock: true,
       microphone_name: "MacBook Pro Microphone",
       model_name: "v3_e2e_rnnt",
       preload_model: true,
@@ -381,6 +444,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     fillForm(previewState());
     showFormStatus("Превью без приложения — запись и сохранение здесь не работают.", true);
   }
+  void mountDictionary();
 
   document.querySelector("#settings-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -388,6 +452,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   document.querySelector("#settings-form")?.addEventListener("change", () => {
     syncDiarizationOptions();
+    syncPttOptions();
+    syncPasteOptions();
     queueSave();
   });
   document.querySelector("#toggle")?.addEventListener("click", async () => {

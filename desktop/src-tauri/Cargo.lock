@@ -788,6 +788,7 @@ dependencies = [
 name = "dictator-desktop"
 version = "0.6.0"
 dependencies = [
+ "block2",
  "clipboard-win",
  "core-foundation",
  "cpal",

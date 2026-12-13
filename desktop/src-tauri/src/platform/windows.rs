@@ -3,14 +3,15 @@
 #![cfg(target_os = "windows")]
 
 use std::fs;
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
 use std::thread;
 use std::time::Duration;
 
-use clipboard_win::{formats, get_clipboard, set_clipboard};
+use clipboard_win::formats::{self, Format};
+use clipboard_win::{get, get_clipboard, Clipboard, Setter};
 use cpal::traits::HostTrait;
 use tauri::{AppHandle, WebviewWindow};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId,
 };
@@ -19,9 +20,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_CONTROL, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    CallNextHookEx, DispatchMessageW, GetClassNameW, GetForegroundWindow, GetMessageW,
+    GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPos, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, GWL_EXSTYLE, HC_ACTION,
+    HWND_TOPMOST, KBDLLHOOKSTRUCT, MSG, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
 const MAIN_THREAD_TIMEOUT: Duration = Duration::from_secs(4);
@@ -115,9 +119,42 @@ fn restore_focus(target: &FocusTarget) -> bool {
     }
 }
 
+/// Plain text to put back after a paste, or `None` when the clipboard is not
+/// text or cannot be read. An empty clipboard is `Some("")`. The string is
+/// not logged.
+fn read_prior_clipboard() -> Option<String> {
+    if formats::Unicode.is_format_avail() {
+        let text: Result<String, _> = get_clipboard(formats::Unicode);
+        return text.ok();
+    }
+    match clipboard_win::count_formats() {
+        Some(0) => Some(String::new()),
+        _ => None,
+    }
+}
+
 fn write_clipboard_text(text: &str) -> Result<(), String> {
-    set_clipboard(formats::Unicode, text).map_err(|err| format!("clipboard write: {err}"))?;
-    let written: String = get_clipboard(formats::Unicode).unwrap_or_default();
+    write_clipboard(text, false)
+}
+
+/// Dictation written for Ctrl+V. The extra format keeps that temporary
+/// payload out of clipboard history. Restoring the previous text does not
+/// use this path.
+fn write_dictation_clipboard(text: &str) -> Result<(), String> {
+    write_clipboard(text, true)
+}
+
+fn write_clipboard(text: &str, exclude_history: bool) -> Result<(), String> {
+    let _clip = Clipboard::new_attempts(10).map_err(|err| format!("clipboard open: {err}"))?;
+    formats::Unicode
+        .write_clipboard(text)
+        .map_err(|err| format!("clipboard write: {err}"))?;
+    if exclude_history {
+        if let Err(err) = exclude_from_clipboard_history() {
+            eprintln!("dictator: {err}");
+        }
+    }
+    let written: String = get(formats::Unicode).unwrap_or_default();
     if written != text {
         write_note(&format!(
             "clipboard readback mismatch: wrote {} chars, read {}",
@@ -126,6 +163,19 @@ fn write_clipboard_text(text: &str) -> Result<(), String> {
         ));
         return Err("clipboard did not keep the recognized text".into());
     }
+    Ok(())
+}
+
+fn exclude_from_clipboard_history() -> Result<(), String> {
+    let Some(format) =
+        clipboard_win::register_format(crate::platform::WINDOWS_CLIPBOARD_HISTORY_EXCLUDE)
+    else {
+        return Err("clipboard history format was not registered".into());
+    };
+    // clipboard-win treats an empty slice as a no-op. One zero byte places
+    // the format; history and cloud clipboard then skip this payload.
+    clipboard_win::raw::set_without_clear(format.get(), &[0])
+        .map_err(|err| format!("clipboard history exclude: {err}"))?;
     Ok(())
 }
 
@@ -164,7 +214,13 @@ fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 
 fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<String, String> {
     let mut log = String::new();
-    write_clipboard_text(text)?;
+    let prior = read_prior_clipboard();
+    if let Err(err) = write_dictation_clipboard(text) {
+        if let Some(previous) = &prior {
+            let _ = write_clipboard_text(previous);
+        }
+        return Err(err);
+    }
     log.push_str(&format!("clipboard ok ({} chars)\n", text.chars().count()));
 
     if let Some(target) = target {
@@ -175,40 +231,46 @@ fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<String, S
             target.pid, target.bundle
         ));
     } else {
-        log.push_str("no focus target captured at recording start\n");
+        log.push_str("paste into current focus\n");
     }
 
-    match send_ctrl_v() {
-        Ok(()) => {
-            log.push_str("posted Ctrl+V\n");
-            write_note(&log);
-            Ok("sendinput".into())
-        }
-        Err(err) => {
-            log.push_str(&format!("Ctrl+V failed: {err}\n"));
-            write_note(&log);
-            // Text is already on the clipboard — same fallback as Mac without AX.
-            Ok("clipboard".into())
-        }
+    let posted = send_ctrl_v();
+    match &posted {
+        Ok(()) => log.push_str("posted Ctrl+V\n"),
+        Err(err) => log.push_str(&format!("Ctrl+V failed: {err}\n")),
+    }
+    log.push_str(&crate::platform::apply_clipboard_restore(
+        posted.is_ok(),
+        prior,
+        |previous| match write_clipboard_text(previous) {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                let _ = write_clipboard_text(text);
+                Err(err)
+            }
+        },
+    ));
+    write_note(&log);
+    match posted {
+        Ok(()) => Ok("sendinput".into()),
+        // Text is already on the clipboard — same fallback as Mac without AX.
+        Err(_) => Ok("clipboard".into()),
     }
 }
 
 pub fn deliver_text(
     app: &AppHandle,
     text: &str,
-    paste: bool,
-    restore: Option<&FocusTarget>,
-) -> Result<(), String> {
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<&FocusTarget>,
+) -> Result<crate::platform::Delivery, String> {
     let text = text.to_string();
-    let target = restore.cloned();
+    let start = start.cloned();
     match run_on_main(app, move || {
-        if paste {
-            insert_or_paste(&text, target.as_ref())
-        } else {
-            write_clipboard_text(&text).map(|_| "clipboard".into())
-        }
+        apply_delivery(&text, paste_enabled, only_original, start)
     }) {
-        Ok(Ok(_)) => Ok(()),
+        Ok(Ok(delivery)) => Ok(delivery),
         Ok(Err(err)) => {
             eprintln!("dictator: paste failed ({err})");
             Err(err)
@@ -216,6 +278,41 @@ pub fn deliver_text(
         Err(err) => {
             eprintln!("dictator: paste dispatch failed ({err})");
             Err(err)
+        }
+    }
+}
+
+fn apply_delivery(
+    text: &str,
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<FocusTarget>,
+) -> Result<crate::platform::Delivery, String> {
+    let now = capture_frontmost();
+    let start_snap = start.as_ref().map(crate::platform::focus_snap);
+    let now_snap = now.as_ref().map(crate::platform::focus_snap);
+    match crate::platform::plan_paste(
+        paste_enabled,
+        only_original,
+        start_snap.as_ref(),
+        now_snap.as_ref(),
+    ) {
+        crate::platform::PastePlan::Current => {
+            insert_or_paste(text, None)?;
+            Ok(crate::platform::Delivery::Pasted)
+        }
+        crate::platform::PastePlan::Original => {
+            insert_or_paste(text, start.as_ref())?;
+            Ok(crate::platform::Delivery::Pasted)
+        }
+        crate::platform::PastePlan::Hold(notice) => {
+            write_clipboard_text(text)?;
+            write_note(&format!(
+                "hold={} chars={}",
+                notice.log_flag(),
+                text.chars().count()
+            ));
+            Ok(crate::platform::Delivery::Clipboard(notice))
         }
     }
 }
@@ -264,7 +361,76 @@ pub fn open_permission(kind: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn on_setup(_app: &AppHandle) {}
+static HOOK_TX: OnceLock<mpsc::Sender<(crate::ptt::Edge, u64)>> = OnceLock::new();
+
+pub fn on_setup(app: &AppHandle) {
+    let (tx, rx) = mpsc::channel();
+    let _ = HOOK_TX.set(tx);
+    let app = app.clone();
+    let _ = thread::Builder::new()
+        .name("dictator-ptt-win".into())
+        .spawn(move || {
+            while let Ok((edge, at_ms)) = rx.recv() {
+                let _ = crate::deliver_ptt_edge(&app, edge, at_ms);
+            }
+        });
+    let _ = thread::Builder::new()
+        .name("dictator-kbd-hook".into())
+        .spawn(|| {
+            if let Err(err) = run_keyboard_hook() {
+                eprintln!("dictator: push-to-talk hook was not installed: {err}");
+            }
+        });
+}
+
+fn run_keyboard_hook() -> Result<(), String> {
+    unsafe {
+        // Low-level hooks run in this process, so the module handle stays null.
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard), None, 0)
+            .map_err(|err| err.to_string())?;
+        let mut msg = MSG::default();
+        loop {
+            // 0 is WM_QUIT, negative is an error. Both should leave the loop.
+            if GetMessageW(&mut msg, None, 0, 0) <= 0 {
+                break;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        let _ = UnhookWindowsHookEx(hook);
+        Ok(())
+    }
+}
+
+unsafe extern "system" fn low_level_keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        let vk = info.vkCode as u16;
+        let message = wparam.0 as u32;
+        let down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
+        let up = message == WM_KEYUP || message == WM_SYSKEYUP;
+        if down || up {
+            match crate::ptt::classify_windows_key(vk, crate::ptt::swallow_vk(), down) {
+                crate::ptt::HookAction::Ignore => {}
+                crate::ptt::HookAction::Pass(edge) => {
+                    send_edge(edge);
+                }
+                crate::ptt::HookAction::Swallow(edge) => {
+                    send_edge(edge);
+                    return LRESULT(1);
+                }
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+fn send_edge(edge: crate::ptt::Edge) {
+    let Some(tx) = HOOK_TX.get() else {
+        return;
+    };
+    let _ = tx.send((edge, crate::ptt::mono_ms()));
+}
 
 pub fn on_settings_opened(_app: &AppHandle) {}
 

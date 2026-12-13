@@ -32,3 +32,6 @@ Dictator-android-*.apk
 # Local recordings; keep the STT regression fixture
 *.wav
 !desktop/src-tauri/tests/fixtures/*.wav
+
+# Internal strategy docs (not for public repo)
+strategy/

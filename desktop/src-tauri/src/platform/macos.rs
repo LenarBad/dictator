@@ -4,19 +4,21 @@
 
 use std::ffi::CStr;
 use std::fs;
-use std::ptr;
+use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use block2::RcBlock;
 use core_foundation::base::TCFType;
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::string::CFString;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSPasteboard, NSPasteboardTypeString, NSPasteboardWriting,
-    NSRunningApplication, NSWorkspace,
+    NSApplicationActivationOptions, NSEvent, NSEventMask, NSPasteboard, NSPasteboardTypeString,
+    NSPasteboardWriting, NSRunningApplication, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSString};
 use tauri::{AppHandle, WebviewWindow};
@@ -170,7 +172,13 @@ pub fn restore_focus(target: &FocusTarget) -> bool {
 
 pub fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<String, String> {
     let mut log = String::new();
-    write_clipboard_text(text)?;
+    let prior = read_prior_clipboard();
+    if let Err(err) = write_clipboard_text(text) {
+        if let Some(previous) = &prior {
+            let _ = write_clipboard_text(previous);
+        }
+        return Err(err);
+    }
     log.push_str(&format!("clipboard ok ({} chars)\n", text.chars().count()));
 
     if let Some(target) = target {
@@ -181,7 +189,7 @@ pub fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<Strin
             target.pid, target.bundle
         ));
     } else {
-        log.push_str("no focus target captured at recording start\n");
+        log.push_str("paste into current focus\n");
     }
 
     // The stop hotkey is still held when a chunked session finishes quickly.
@@ -191,17 +199,41 @@ pub fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<Strin
 
     // One path for every app: clipboard + Cmd+V. Writing AXSelectedText
     // duplicated text in Telegram and other native fields.
-    match paste_command_v() {
-        Ok(()) => {
-            log.push_str("posted Cmd+V\n");
-            write_note(&log);
-            Ok("cgevent".into())
-        }
-        Err(err) => {
-            log.push_str(&format!("Cmd+V failed: {err}\n"));
-            write_note(&log);
-            Err(err)
-        }
+    let posted = paste_command_v();
+    match &posted {
+        Ok(()) => log.push_str("posted Cmd+V\n"),
+        Err(err) => log.push_str(&format!("Cmd+V failed: {err}\n")),
+    }
+    // A chord with the hotkey still held does not paste. Leave the dictation
+    // so the person can paste it by hand.
+    log.push_str(&crate::platform::apply_clipboard_restore(
+        posted.is_ok() && released,
+        prior,
+        |previous| match write_clipboard_text(previous) {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                let _ = write_clipboard_text(text);
+                Err(err)
+            }
+        },
+    ));
+    write_note(&log);
+    posted.map(|_| "cgevent".into())
+}
+
+/// Plain text to put back after a paste, or `None` when the pasteboard is not
+/// text or cannot be read. An empty pasteboard is `Some("")`. The string is
+/// not logged.
+fn read_prior_clipboard() -> Option<String> {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    if let Some(value) = pasteboard.stringForType(unsafe { NSPasteboardTypeString }) {
+        return Some(value.to_string());
+    }
+    let occupied = pasteboard.types().is_some_and(|types| types.count() > 0);
+    if occupied {
+        None
+    } else {
+        Some(String::new())
     }
 }
 
@@ -211,6 +243,9 @@ pub fn insert_or_paste(text: &str, target: Option<&FocusTarget>) -> Result<Strin
 pub fn write_clipboard_text(text: &str) -> Result<(), String> {
     let pasteboard = NSPasteboard::generalPasteboard();
     pasteboard.clearContents();
+    if text.is_empty() {
+        return Ok(());
+    }
     let objects =
         NSArray::from_retained_slice(&[ProtocolObject::<dyn NSPasteboardWriting>::from_retained(
             NSString::from_str(text),
@@ -288,19 +323,16 @@ fn write_note(message: &str) {
 pub fn deliver_text(
     app: &AppHandle,
     text: &str,
-    paste: bool,
-    restore: Option<&FocusTarget>,
-) -> Result<(), String> {
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<&FocusTarget>,
+) -> Result<crate::platform::Delivery, String> {
     let text = text.to_string();
-    let target = restore.cloned();
+    let start = start.cloned();
     match run_on_main(app, move || {
-        if paste {
-            insert_or_paste(&text, target.as_ref())
-        } else {
-            write_clipboard_text(&text).map(|_| "clipboard".into())
-        }
+        apply_delivery(&text, paste_enabled, only_original, start)
     }) {
-        Ok(Ok(_)) => Ok(()),
+        Ok(Ok(delivery)) => Ok(delivery),
         Ok(Err(err)) => {
             eprintln!("dictator: paste failed ({err})");
             Err(err)
@@ -308,6 +340,41 @@ pub fn deliver_text(
         Err(err) => {
             eprintln!("dictator: paste dispatch failed ({err})");
             Err(err)
+        }
+    }
+}
+
+fn apply_delivery(
+    text: &str,
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<FocusTarget>,
+) -> Result<crate::platform::Delivery, String> {
+    let now = capture_frontmost();
+    let start_snap = start.as_ref().map(crate::platform::focus_snap);
+    let now_snap = now.as_ref().map(crate::platform::focus_snap);
+    match crate::platform::plan_paste(
+        paste_enabled,
+        only_original,
+        start_snap.as_ref(),
+        now_snap.as_ref(),
+    ) {
+        crate::platform::PastePlan::Current => {
+            insert_or_paste(text, None)?;
+            Ok(crate::platform::Delivery::Pasted)
+        }
+        crate::platform::PastePlan::Original => {
+            insert_or_paste(text, start.as_ref())?;
+            Ok(crate::platform::Delivery::Pasted)
+        }
+        crate::platform::PastePlan::Hold(notice) => {
+            write_clipboard_text(text)?;
+            write_note(&format!(
+                "hold={} chars={}\n",
+                notice.log_flag(),
+                text.chars().count()
+            ));
+            Ok(crate::platform::Delivery::Clipboard(notice))
         }
     }
 }
@@ -361,6 +428,39 @@ pub fn open_permission(kind: &str) -> Result<(), String> {
 pub fn on_setup(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     prompt_if_needed();
+    // flagsChanged only. Do not call CGRequestListenEventAccess: that prompts
+    // for Input Monitoring. Accessibility is already required for paste.
+    start_ptt_monitor(app);
+}
+
+fn start_ptt_monitor(app: &AppHandle) {
+    let app = app.clone();
+    let block = RcBlock::new(move |event: NonNull<NSEvent>| {
+        let edge = unsafe {
+            let event = event.as_ref();
+            let code = event.keyCode();
+            let flags = event.modifierFlags().0 as u64;
+            crate::ptt::classify_macos_flags(crate::ptt::listen_key(), code, flags)
+        };
+        let Some(edge) = edge else {
+            return;
+        };
+        static SEEN: AtomicBool = AtomicBool::new(false);
+        if !SEEN.swap(true, Ordering::Relaxed) {
+            eprintln!("dictator: push-to-talk modifier is visible");
+        }
+        crate::enqueue_ptt_edge(&app, edge, crate::ptt::mono_ms());
+    });
+    let installed =
+        NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::FlagsChanged, &block);
+    if installed.is_none() {
+        eprintln!("dictator: push-to-talk listener was not installed");
+    }
+    // AppKit keeps the monitor for the process lifetime.
+    std::mem::forget(block);
+    if let Some(installed) = installed {
+        std::mem::forget(installed);
+    }
 }
 
 pub fn on_settings_opened(app: &AppHandle) {
@@ -477,5 +577,28 @@ mod tests {
         assert!(is_skipped("com.apple.systemuiserver"));
         assert!(is_skipped("io.lenar.dictator"));
         assert!(!is_skipped("com.apple.Notes"));
+    }
+
+    #[test]
+    fn reads_the_plain_text_it_just_wrote() {
+        let Some(prior) = read_prior_clipboard() else {
+            // Image or other non-text. Do not replace it with a probe.
+            return;
+        };
+        struct Restore(String);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = write_clipboard_text(&self.0);
+            }
+        }
+        let _restore = Restore(prior);
+        write_clipboard_text("dictator-clipboard-probe").expect("write clipboard");
+        assert_eq!(
+            read_prior_clipboard().as_deref(),
+            Some("dictator-clipboard-probe")
+        );
+        // An empty pasteboard is text we can put back, not an unreadable one.
+        write_clipboard_text("").expect("clear clipboard");
+        assert_eq!(read_prior_clipboard().as_deref(), Some(""));
     }
 }

@@ -54,10 +54,63 @@
             <div class="row">
               <div class="row-copy">
                 <label class="row-title" for="paste_enabled">Авто-вставка</label>
-                <span class="hint">Иначе только копировать в буфер</span>
+                <span class="hint">В поле, которое сейчас в фокусе. Выключено — только буфер</span>
               </div>
               <label class="switch">
                 <input id="paste_enabled" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="paste_only_original_field">Вставлять только в исходное поле</label>
+                <span class="hint">Если за запись фокус уехал, текст останется в буфере</span>
+              </div>
+              <label class="switch">
+                <input id="paste_only_original_field" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="strip_fillers">Убирать „э-э“ и „м-м“</label>
+                <span class="hint">Без сети и без модели</span>
+              </div>
+              <label class="switch">
+                <input id="strip_fillers" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="ptt_enabled">Зажать и говорить</label>
+                <span class="hint" id="ptt-hint">Правый ⌘</span>
+              </div>
+              <label class="switch">
+                <input id="ptt_enabled" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div class="row ptt-key">
+              <div class="row-copy">
+                <label class="row-title" for="ptt_key">Клавиша</label>
+                <span class="hint">Только модификатор</span>
+              </div>
+              <select id="ptt_key">
+                <option value="right_command">Правый ⌘</option>
+                <option value="left_command">Левый ⌘</option>
+                <option value="right_control">Правый Ctrl</option>
+                <option value="left_control">Левый Ctrl</option>
+                <option value="right_option">Правый Option / Alt</option>
+              </select>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="ptt_double_tap_lock">Двойное нажатие запирает запись</label>
+                <span class="hint">Короткий повторный тап пишет без удержания</span>
+              </div>
+              <label class="switch">
+                <input id="ptt_double_tap_lock" type="checkbox" />
                 <span class="knob"></span>
               </label>
             </div>
@@ -120,6 +173,68 @@
 
         <p id="form-status" class="form-status" hidden></p>
       </form>
+
+      <section id="dictionary">
+        <h2>Словарь</h2>
+        <div class="group">
+          <table class="dict">
+            <colgroup>
+              <col />
+              <col />
+              <col class="cases" />
+              <col class="act" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Слышит</th>
+                <th scope="col">Писать так</th>
+                <th scope="col" class="mid">Падежи</th>
+                <th scope="col"><span class="sr">Действие</span></th>
+              </tr>
+            </thead>
+            <tbody id="dict-rules">
+              <tr id="dict-empty">
+                <td colspan="4">Напишите, как модель слышит слово, и как его писать.</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  <input id="dict-add-heard" class="dict-field" type="text" aria-label="Слышит, новое правило" placeholder="маша" spellcheck="false" autocomplete="off" />
+                </td>
+                <td>
+                  <input id="dict-add-write" class="dict-field" type="text" aria-label="Писать так, новое правило" placeholder="Маша" spellcheck="false" autocomplete="off" />
+                </td>
+                <td class="mid">
+                  <input id="dict-add-cases" type="checkbox" aria-label="Падежи, новое правило" />
+                </td>
+                <td>
+                  <button type="button" class="ghost" id="dict-add">Добавить</button>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+          <p id="dict-error" class="dict-error" hidden></p>
+          <div class="dict-check">
+            <div class="row-copy">
+              <label class="row-title" for="dict-check">Проверить</label>
+              <span class="hint">Та же замена, что при диктовке. Микрофон не нужен</span>
+            </div>
+            <div class="dict-check-row">
+              <input id="dict-check" class="dict-field" type="text" placeholder="залей на гит хаб" spellcheck="false" autocomplete="off" />
+              <output id="dict-check-out" for="dict-check" aria-label="Результат"></output>
+            </div>
+          </div>
+        </div>
+      </section>
+      <template id="dict-rule">
+        <tr class="rule">
+          <td><input class="heard dict-field" type="text" aria-label="Слышит" spellcheck="false" autocomplete="off" /></td>
+          <td><input class="write dict-field" type="text" aria-label="Писать так" spellcheck="false" autocomplete="off" /></td>
+          <td class="mid"><input class="cases" type="checkbox" aria-label="Падежи" /></td>
+          <td><button type="button" class="ghost delete">Удалить</button></td>
+        </tr>
+      </template>
 
       <section id="permissions">
         <h2>Разрешения</h2>

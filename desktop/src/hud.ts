@@ -9,6 +9,7 @@ type HudFrame = {
   elapsed: number;
   bars: number[];
   hotkey: string;
+  locked: boolean;
 };
 
 const BAR_COUNT = 17;
@@ -43,6 +44,7 @@ let lastStatus: AppStatus | null = null;
 
 function paint(frame: HudFrame, now: number) {
   document.body.dataset.status = frame.status;
+  document.body.dataset.locked = frame.locked ? "1" : "0";
   const pill = document.getElementById("pill") as HTMLButtonElement | null;
   if (pill) pill.disabled = frame.status === "transcribing";
   const time = document.getElementById("time");
@@ -52,7 +54,11 @@ function paint(frame: HudFrame, now: number) {
   }
   if (hint) {
     hint.textContent =
-      frame.status === "transcribing" ? "Распознаём" : `${formatHotkey(frame.hotkey)} · стоп`;
+      frame.status === "transcribing"
+        ? "Распознаём"
+        : frame.locked
+          ? "замок"
+          : `${formatHotkey(frame.hotkey)} · стоп`;
   }
 
   const spans = wave().children;
@@ -85,6 +91,7 @@ function previewFrame(now: number): HudFrame {
       return Math.min(1, Math.max(0.16, base + pulse));
     }),
     hotkey: "ctrl+shift+d",
+    locked: false,
   };
 }
 

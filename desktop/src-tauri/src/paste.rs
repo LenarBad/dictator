@@ -10,12 +10,15 @@ pub type Focus = crate::platform::FocusTarget;
 pub fn deliver_text(
     app: &AppHandle,
     text: &str,
-    paste: bool,
-    restore: Option<&Focus>,
-) -> Result<(), String> {
+    paste_enabled: bool,
+    only_original: bool,
+    start: Option<&Focus>,
+) -> Result<crate::platform::Delivery, String> {
     if text.is_empty() {
-        return Ok(());
+        return Ok(crate::platform::Delivery::Clipboard(
+            crate::platform::ClipboardNotice::CopyOnly,
+        ));
     }
     thread::sleep(PASTE_DELAY);
-    crate::platform::deliver_text(app, text, paste, restore)
+    crate::platform::deliver_text(app, text, paste_enabled, only_original, start)
 }

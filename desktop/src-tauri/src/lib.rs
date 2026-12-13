@@ -1,19 +1,22 @@
 mod chunk_diarize;
 mod diarize;
+mod dictionary;
 mod hotkey;
 mod hud;
 mod notify;
 mod paste;
 mod pipeline;
 mod platform;
+mod ptt;
 mod recorder;
 mod segment;
 mod settings;
 mod speakers;
 mod stt;
+mod textfix;
 mod wav;
 
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,8 +24,10 @@ use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri_plugin_global_shortcut::{
+    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutEvent, ShortcutState,
+};
 
 use crate::hotkey::parse_hotkey;
 use crate::settings::{is_macos_conflict_hotkey, Settings};
@@ -53,6 +58,7 @@ struct TrayItems {
 
 pub(crate) struct AppState {
     pub settings: Mutex<Settings>,
+    pub dictionary: Mutex<Vec<dictionary::Rule>>,
     pub status: Mutex<AppStatus>,
     last_toggle: Mutex<Option<Instant>>,
     tray: Mutex<Option<TrayItems>>,
@@ -66,6 +72,8 @@ pub(crate) struct AppState {
     pub session_gate: Mutex<()>,
     pub segment_run: Mutex<Option<pipeline::SegmentRun>>,
     pub chunk_run: Mutex<Option<pipeline::ChunkRun>>,
+    pub ptt: Mutex<ptt::PttLogic>,
+    pub cancel_paste: Mutex<bool>,
 }
 
 #[derive(Serialize)]
@@ -132,11 +140,48 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     }
     next.save()?;
     *app.state::<AppState>().settings.lock().expect("settings") = next.clone();
+    let ptt_commands = app
+        .state::<AppState>()
+        .ptt
+        .lock()
+        .expect("ptt")
+        .set_options(next.ptt_enabled, next.ptt_double_tap_lock);
+    ptt::publish_binding(next.ptt_enabled, &next.ptt_key);
+    apply_ptt_commands(&app, ptt_commands);
     if !next.diarization_enabled {
         *app.state::<AppState>().diarizer.lock().expect("diarizer") = None;
     }
     refresh_tray(&app);
     Ok(next)
+}
+
+#[tauri::command]
+fn get_dictionary(app: AppHandle) -> Vec<dictionary::Rule> {
+    app.state::<AppState>()
+        .dictionary
+        .lock()
+        .expect("dictionary")
+        .clone()
+}
+
+#[tauri::command]
+fn save_dictionary(
+    app: AppHandle,
+    rules: Vec<dictionary::Rule>,
+) -> Result<Vec<dictionary::Rule>, String> {
+    let rules = dictionary::sanitize(rules);
+    dictionary::save(&rules)?;
+    *app.state::<AppState>()
+        .dictionary
+        .lock()
+        .expect("dictionary") = rules.clone();
+    Ok(rules)
+}
+
+#[tauri::command]
+fn preview_dictionary(text: String, rules: Vec<dictionary::Rule>) -> String {
+    let rules = dictionary::sanitize(rules);
+    dictionary::apply_dictionary(&text, &rules)
 }
 
 #[tauri::command]
@@ -169,12 +214,15 @@ fn open_permission(kind: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let settings = Settings::load();
+    let dictionary = dictionary::load();
     let startup_hotkey = settings.hotkey.clone();
+    let ptt_logic = ptt::PttLogic::new(settings.ptt_enabled, settings.ptt_double_tap_lock);
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(shortcut_plugin(&startup_hotkey))
         .manage(AppState {
             settings: Mutex::new(settings),
+            dictionary: Mutex::new(dictionary),
             status: Mutex::new(AppStatus::Idle),
             last_toggle: Mutex::new(None),
             tray: Mutex::new(None),
@@ -187,10 +235,17 @@ pub fn run() {
             session_gate: Mutex::new(()),
             segment_run: Mutex::new(None),
             chunk_run: Mutex::new(None),
+            ptt: Mutex::new(ptt_logic),
+            cancel_paste: Mutex::new(false),
         })
         .setup(|app| {
             build_tray(app.handle())?;
             refresh_tray(app.handle());
+            {
+                let state = app.state::<AppState>();
+                let settings = state.settings.lock().expect("settings");
+                ptt::publish_binding(settings.ptt_enabled, &settings.ptt_key);
+            }
             pipeline::spawn_engine_in_background(app.handle().clone());
             crate::platform::on_setup(app.handle());
             crate::hud::prefetch(app.handle());
@@ -225,6 +280,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             save_settings,
+            get_dictionary,
+            save_dictionary,
+            preview_dictionary,
             hud_snapshot,
             toggle_recording,
             open_permission,
@@ -260,13 +318,18 @@ fn shortcut_plugin(hotkey: &str) -> tauri::plugin::TauriPlugin<Wry> {
     builder.build()
 }
 
-fn on_global_shortcut(app: &AppHandle, _shortcut: &Shortcut, event: ShortcutEvent) {
-    if event.state() == ShortcutState::Pressed {
-        // Return immediately. tauri-plugin-global-shortcut holds a non-reentrant
-        // Mutex around this callback; doing AppKit/tray work here deadlocks the
-        // main thread when Carbon delivers KeyReleased (hotkeys appear dead).
-        schedule_toggle(app);
+fn on_global_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
+    if event.state() != ShortcutState::Pressed {
+        return;
     }
+    // Return immediately. tauri-plugin-global-shortcut holds a non-reentrant
+    // Mutex around this callback; doing AppKit/tray work here deadlocks the
+    // main thread when Carbon delivers KeyReleased (hotkeys appear dead).
+    if shortcut.matches(Modifiers::empty(), Code::Escape) {
+        enqueue_ptt_edge(app, ptt::Edge::Esc, ptt::mono_ms());
+        return;
+    }
+    schedule_toggle(app);
 }
 
 fn schedule_toggle(app: &AppHandle) {
@@ -291,6 +354,105 @@ fn run_toggle_on_main(app: &AppHandle) -> Result<AppStatus, String> {
         .map_err(|_| "main thread dropped toggle".to_string())?
 }
 
+enum PttWake {
+    Edge { edge: ptt::Edge, at_ms: u64 },
+    Timer(u64),
+}
+
+/// Carbon / AppKit callback: leave the hook before any recording or tray work.
+pub(crate) fn enqueue_ptt_edge(app: &AppHandle, edge: ptt::Edge, at_ms: u64) {
+    let app = app.clone();
+    let _ = thread::Builder::new()
+        .name("dictator-ptt".into())
+        .spawn(move || {
+            let _ = deliver_ptt_edge(&app, edge, at_ms);
+        });
+}
+
+/// Already off the hook and off the main thread.
+pub(crate) fn deliver_ptt_edge(app: &AppHandle, edge: ptt::Edge, at_ms: u64) -> Result<(), String> {
+    run_ptt_on_main(app, PttWake::Edge { edge, at_ms })
+}
+
+fn run_ptt_on_main(app: &AppHandle, wake: PttWake) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(apply_ptt_wake(&handle, wake));
+    })
+    .map_err(|err| err.to_string())?;
+    rx.recv()
+        .map_err(|_| "main thread dropped push-to-talk".to_string())?
+}
+
+fn apply_ptt_wake(app: &AppHandle, wake: PttWake) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let status = *state.status.lock().expect("status");
+    let commands = {
+        let mut logic = state.ptt.lock().expect("ptt");
+        match wake {
+            PttWake::Edge { edge, at_ms } => logic.on_edge(at_ms, edge, status),
+            PttWake::Timer(gen) => logic.on_timer(gen),
+        }
+    };
+    apply_ptt_commands(app, commands);
+    Ok(())
+}
+
+fn apply_ptt_commands(app: &AppHandle, commands: Vec<ptt::Command>) {
+    for command in commands {
+        match command {
+            ptt::Command::Start => {
+                if pipeline::start_recording(app, true).is_err() {
+                    app.state::<AppState>().ptt.lock().expect("ptt").abandon();
+                }
+            }
+            ptt::Command::Stop => {
+                pipeline::stop_and_transcribe(app);
+            }
+            ptt::Command::ShowLock => {
+                let _ = app.emit("hud-frame", crate::hud::snapshot(app));
+            }
+            ptt::Command::CancelRecording => pipeline::cancel_recording(app),
+            ptt::Command::CancelPaste => {
+                *app.state::<AppState>().cancel_paste.lock().expect("cancel") = true;
+            }
+            ptt::Command::After { ms, gen } => {
+                let app = app.clone();
+                let _ = thread::Builder::new()
+                    .name("dictator-ptt-timer".into())
+                    .spawn(move || {
+                        thread::sleep(Duration::from_millis(ms));
+                        let _ = run_ptt_on_main(&app, PttWake::Timer(gen));
+                    });
+            }
+        }
+    }
+}
+
+pub(crate) fn sync_escape_shortcut(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || sync_escape_shortcut_on_main(&handle));
+}
+
+fn sync_escape_shortcut_on_main(app: &AppHandle) {
+    let status = *app.state::<AppState>().status.lock().expect("status");
+    let shortcut = Shortcut::new(None, Code::Escape);
+    let manager = app.global_shortcut();
+    if status == AppStatus::Idle {
+        if manager.is_registered(shortcut) {
+            let _ = manager.unregister(shortcut);
+        }
+        return;
+    }
+    if manager.is_registered(shortcut) {
+        return;
+    }
+    if let Err(err) = manager.register(shortcut) {
+        eprintln!("dictator: escape cancel was not registered: {err}");
+    }
+}
+
 fn restore_saved_hotkey(app: &AppHandle) -> Result<(), String> {
     let combo = app
         .state::<AppState>()
@@ -309,7 +471,9 @@ fn register_current_hotkey(app: &AppHandle, combo: &str) -> Result<(), String> {
         return Ok(());
     }
     manager.unregister_all().map_err(|err| err.to_string())?;
-    manager.register(shortcut).map_err(|err| err.to_string())
+    manager.register(shortcut).map_err(|err| err.to_string())?;
+    sync_escape_shortcut(app);
+    Ok(())
 }
 
 fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -386,10 +550,11 @@ fn toggle_recording_inner(app: &AppHandle) -> Result<AppStatus, String> {
     if status == AppStatus::Transcribing {
         return Ok(status);
     }
+    state.ptt.lock().expect("ptt").on_session();
     if status == AppStatus::Recording {
         return Ok(pipeline::stop_and_transcribe(app));
     }
-    pipeline::start_recording(app)
+    pipeline::start_recording(app, false)
 }
 
 pub(crate) fn refresh_tray(app: &AppHandle) {
@@ -400,12 +565,17 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
 fn refresh_tray_on_main(app: &AppHandle) {
     let state = app.state::<AppState>();
     let status = *state.status.lock().expect("status");
-    let hotkey = state.settings.lock().expect("settings").hotkey.clone();
+    let (hotkey, gesture) = {
+        let settings = state.settings.lock().expect("settings");
+        let gesture =
+            ptt::tray_hotkey_line(&settings.hotkey, settings.ptt_enabled, &settings.ptt_key);
+        (settings.hotkey.clone(), gesture)
+    };
     if let Some(items) = state.tray.lock().expect("tray").as_ref() {
         let _ = items
             .status
             .set_text(format!("Статус: {}", status.label_ru()));
-        let _ = items.hotkey.set_text(format!("Хоткей: {hotkey}"));
+        let _ = items.hotkey.set_text(format!("Хоткей: {gesture}"));
         let toggle_label = if status == AppStatus::Recording {
             "Остановить запись"
         } else {

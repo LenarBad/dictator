@@ -18,18 +18,21 @@ pub struct HudFrame {
     pub elapsed: f64,
     pub bars: Vec<f32>,
     pub hotkey: String,
+    pub locked: bool,
 }
 
 pub fn snapshot(app: &AppHandle) -> HudFrame {
     let state = app.state::<AppState>();
     let status = *state.status.lock().expect("status");
     let hotkey = state.settings.lock().expect("settings").hotkey.clone();
+    let locked = state.ptt.lock().expect("ptt").is_locked();
     let recorder = state.recorder.lock().expect("recorder");
     HudFrame {
         status,
         elapsed: recorder.elapsed_seconds(),
         bars: recorder.bars(),
         hotkey,
+        locked,
     }
 }
 

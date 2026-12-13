@@ -28,17 +28,18 @@ pub fn ensure_engine(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn start_recording(app: &AppHandle) -> Result<AppStatus, String> {
+pub fn start_recording(app: &AppHandle, from_ptt: bool) -> Result<AppStatus, String> {
     let state = app.state::<AppState>();
-    if let Some(target) = crate::platform::capture_frontmost() {
-        eprintln!(
+    *state.cancel_paste.lock().expect("cancel") = false;
+    let target = crate::platform::capture_frontmost();
+    match &target {
+        Some(target) => eprintln!(
             "dictator: captured focus pid={} bundle={}",
             target.pid, target.bundle
-        );
-        *state.focus.lock().expect("focus") = Some(target);
-    } else {
-        eprintln!("dictator: no focus target at recording start; will Cmd+V into current focus");
+        ),
+        None => eprintln!("dictator: no focus target at recording start"),
     }
+    *state.focus.lock().expect("focus") = target;
     let device = {
         let names: Vec<String> = crate::recorder::list_microphones()
             .into_iter()
@@ -62,10 +63,12 @@ pub fn start_recording(app: &AppHandle) -> Result<AppStatus, String> {
         *gen
     };
     set_status(app, AppStatus::Recording);
-    crate::notify::show(
-        "Dictator",
-        "Запись… Нажмите хоткей или пункт меню, чтобы остановить.",
-    );
+    let hint = if from_ptt {
+        "Запись… Отпустите клавишу, чтобы вставить."
+    } else {
+        "Запись… Нажмите хоткей или пункт меню, чтобы остановить."
+    };
+    crate::notify::show("Dictator", hint);
     let (diarize, chunked) = {
         let settings = state.settings.lock().expect("settings");
         (
@@ -617,6 +620,45 @@ fn transcribe_owned(
     }))
 }
 
+/// Drop the take. Does not call `publish_transcript`.
+pub fn cancel_recording(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let _gate = state.session_gate.lock().expect("session");
+    let status = *state.status.lock().expect("status");
+    if status == AppStatus::Transcribing {
+        *state.cancel_paste.lock().expect("cancel") = true;
+        return;
+    }
+    if status != AppStatus::Recording {
+        return;
+    }
+    *state.record_gen.lock().expect("gen") += 1;
+    let run = state.segment_run.lock().expect("segments").take();
+    let chunk_run = state.chunk_run.lock().expect("chunks").take();
+    {
+        let recorder = state.recorder.lock().expect("recorder");
+        if run.is_some() || chunk_run.is_some() {
+            let _ = recorder.stop_samples();
+        } else if let Ok(path) = recorder.stop() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    *state.cancel_paste.lock().expect("cancel") = false;
+    set_status(app, AppStatus::Idle);
+    drop(_gate);
+    crate::notify::show("Dictator", "Отменено");
+    thread::spawn(move || {
+        if let Some(run) = run {
+            drop(run.tx);
+            let _ = run.worker.join();
+        }
+        if let Some(run) = chunk_run {
+            drop(run.tx);
+            let _ = run.worker.join();
+        }
+    });
+}
+
 fn cancel_failed_session(app: &AppHandle) {
     let state = app.state::<AppState>();
     let _gate = state.session_gate.lock().expect("session");
@@ -714,6 +756,10 @@ fn transcribe_segment(app: &AppHandle, samples: &[f32]) -> Result<String, String
 }
 
 fn publish_transcript(app: &AppHandle, text: String) {
+    if take_cancel(app) {
+        crate::notify::show("Dictator", "Отменено");
+        return;
+    }
     let settings = app
         .state::<AppState>()
         .settings
@@ -725,25 +771,73 @@ fn publish_transcript(app: &AppHandle, text: String) {
         crate::notify::show("Dictator", "Пустой результат распознавания");
         return;
     }
-    if let Err(err) = crate::paste::deliver_text(app, &text, settings.paste_enabled, focus.as_ref())
-    {
-        crate::notify::show("Dictator", &format!("Ошибка: {err}"));
-        *app.state::<AppState>()
-            .engine_error
-            .lock()
-            .expect("engine_error") = Some(err);
+    let text = crate::textfix::apply_strip_fillers(&text, settings.strip_fillers);
+    if text.is_empty() {
+        crate::notify::show("Dictator", "Пустой результат распознавания");
         return;
     }
-    let preview = if text.chars().count() <= 80 {
-        text
+    let rules = app
+        .state::<AppState>()
+        .dictionary
+        .lock()
+        .expect("dictionary")
+        .clone();
+    let text = crate::dictionary::apply_dictionary(&text, &rules);
+    if take_cancel(app) {
+        crate::notify::show("Dictator", "Отменено");
+        return;
+    }
+    let delivery = match crate::paste::deliver_text(
+        app,
+        &text,
+        settings.paste_enabled,
+        settings.paste_only_original_field,
+        focus.as_ref(),
+    ) {
+        Ok(delivery) => delivery,
+        Err(err) => {
+            crate::notify::show("Dictator", &format!("Ошибка: {err}"));
+            *app.state::<AppState>()
+                .engine_error
+                .lock()
+                .expect("engine_error") = Some(err);
+            return;
+        }
+    };
+    let preview = preview_text(&text);
+    crate::notify::show("Dictator", &delivery_notice(delivery, &preview));
+}
+
+fn preview_text(text: &str) -> String {
+    if text.chars().count() <= 80 {
+        text.to_string()
     } else {
         format!("{}…", text.chars().take(77).collect::<String>())
-    };
-    if settings.paste_enabled {
-        crate::notify::show("Dictator", &crate::platform::paste_done_message(&preview));
-    } else {
-        crate::notify::show("Dictator", &format!("Скопировано: {preview}"));
     }
+}
+
+fn delivery_notice(delivery: crate::platform::Delivery, preview: &str) -> String {
+    use crate::platform::{ClipboardNotice, Delivery};
+    match delivery {
+        Delivery::Pasted => crate::platform::paste_done_message(preview),
+        Delivery::Clipboard(ClipboardNotice::CopyOnly) => format!("Скопировано: {preview}"),
+        Delivery::Clipboard(ClipboardNotice::FocusMoved) => {
+            format!("Поле сменилось, текст в буфере: {preview}")
+        }
+        Delivery::Clipboard(ClipboardNotice::NoField) => {
+            format!("Нет активного поля, текст в буфере: {preview}")
+        }
+    }
+}
+
+fn take_cancel(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let mut flag = state.cancel_paste.lock().expect("cancel");
+    let set = *flag;
+    if set {
+        *flag = false;
+    }
+    set
 }
 
 fn set_status(app: &AppHandle, status: AppStatus) {
@@ -751,6 +845,7 @@ fn set_status(app: &AppHandle, status: AppStatus) {
     let _ = app.emit("status-changed", status);
     crate::hud::sync(app, status);
     refresh_tray(app);
+    crate::sync_escape_shortcut(app);
 }
 
 pub fn spawn_engine_in_background(app: AppHandle) {
