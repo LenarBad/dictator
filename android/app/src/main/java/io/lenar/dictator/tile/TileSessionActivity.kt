@@ -254,7 +254,9 @@ class TileSessionActivity : AppCompatActivity() {
         txtStatus.setText(R.string.tile_session_done)
         btnStop.isEnabled = true
         btnStop.setText(R.string.tile_session_close)
-        btnCollapse.isEnabled = true
+        // Collapse only meant something while recording was still running in the
+        // background; in review there is no session left to detach from.
+        btnCollapse.visibility = View.GONE
     }
 
     private fun collapse() {

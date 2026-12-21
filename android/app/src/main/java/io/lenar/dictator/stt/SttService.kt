@@ -61,6 +61,11 @@ class SttService : Service() {
                 }
             }
 
+            override fun unregister(callback: ISttCallback?) {
+                if (callback == null) return
+                callbacks.unregister(callback)
+            }
+
             override fun start(source: Int, liveChunks: Boolean) {
                 mainHandler.post { startSession(source, liveChunks) }
             }
