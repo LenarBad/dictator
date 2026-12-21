@@ -14,6 +14,7 @@ mod settings;
 mod speakers;
 mod stt;
 mod textfix;
+mod update;
 mod wav;
 
 use std::sync::{mpsc, Mutex};
@@ -287,7 +288,9 @@ pub fn run() {
             toggle_recording,
             open_permission,
             pause_hotkey,
-            resume_hotkey
+            resume_hotkey,
+            update::check_update,
+            update::open_release
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

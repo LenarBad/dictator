@@ -43,6 +43,13 @@ type UiState = {
   app_version: string;
 };
 
+type UpdateInfo = {
+  current: string;
+  latest: string;
+  available: boolean;
+  url: string;
+};
+
 const STATUS_LABEL: Record<AppStatus, string> = {
   idle: "Ожидание",
   recording: "Запись",
@@ -60,6 +67,7 @@ let saveTimer: number | undefined;
 let toastTimer: number | undefined;
 let persistInFlight = false;
 let persistQueued = false;
+let releaseUrl = "";
 
 function $(selector: string): Element | null {
   return document.querySelector(selector);
@@ -404,6 +412,53 @@ async function refreshPermissions() {
   }
 }
 
+function setUpdateStatus(text: string, state: "" | "ok" | "error") {
+  const el = $("#update-status");
+  if (!(el instanceof HTMLElement)) return;
+  el.textContent = text;
+  el.hidden = text === "";
+  if (state) el.dataset.state = state;
+  else delete el.dataset.state;
+}
+
+async function checkForUpdates() {
+  const button = document.querySelector<HTMLButtonElement>("#check-update");
+  const download = document.querySelector<HTMLButtonElement>("#download-update");
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = "Проверяем…";
+  if (download) download.hidden = true;
+  setUpdateStatus("Сравниваем с GitHub…", "");
+  try {
+    const info = await invoke<UpdateInfo>("check_update");
+    if (info.available) {
+      releaseUrl = info.url;
+      setUpdateStatus(`Доступна версия ${info.latest} — у вас ${info.current}`, "ok");
+      if (download) {
+        download.textContent = `Скачать ${info.latest}`;
+        download.hidden = false;
+      }
+    } else {
+      releaseUrl = "";
+      setUpdateStatus(`У вас последняя версия ${info.current}`, "ok");
+    }
+  } catch (error) {
+    setUpdateStatus(String(error), "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Проверить";
+  }
+}
+
+async function openReleasePage() {
+  if (!releaseUrl) return;
+  try {
+    await invoke("open_release", { url: releaseUrl });
+  } catch (error) {
+    setUpdateStatus(String(error), "error");
+  }
+}
+
 function previewState(): UiState {
   return {
     status: "idle",
@@ -466,6 +521,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   document.querySelector("#open-ax")?.addEventListener("click", () => {
     void invoke("open_permission", { kind: "accessibility" });
+  });
+
+  document.querySelector("#check-update")?.addEventListener("click", () => {
+    void checkForUpdates();
+  });
+  document.querySelector("#download-update")?.addEventListener("click", () => {
+    void openReleasePage();
   });
 
   document.querySelector("#microphone_name")?.addEventListener("change", updateMicHint);

@@ -3,6 +3,7 @@ package io.lenar.dictator.settings
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -29,6 +30,12 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var switchShowTranscript: SwitchCompat
     private lateinit var switchLiveChunks: SwitchCompat
     private lateinit var txtVersion: TextView
+    private lateinit var txtUpdateStatus: TextView
+    private lateinit var btnCheckUpdate: MaterialButton
+    private lateinit var btnDownloadUpdate: MaterialButton
+
+    private var updateCheckInFlight = false
+    private var releaseUrl = ""
 
     private val micPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -57,6 +64,9 @@ class SetupActivity : AppCompatActivity() {
         switchShowTranscript = findViewById(R.id.switchShowTranscript)
         switchLiveChunks = findViewById(R.id.switchLiveChunks)
         txtVersion = findViewById(R.id.txtVersion)
+        txtUpdateStatus = findViewById(R.id.txtUpdateStatus)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        btnDownloadUpdate = findViewById(R.id.btnDownloadUpdate)
 
         btnOpenImeSettings.setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -67,6 +77,12 @@ class SetupActivity : AppCompatActivity() {
         btnGrantNotifications.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 33) {
                 notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        btnCheckUpdate.setOnClickListener { checkForUpdates() }
+        btnDownloadUpdate.setOnClickListener {
+            if (releaseUrl.isNotEmpty()) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl)))
             }
         }
 
@@ -147,6 +163,59 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun isDictatorImeEnabled(): Boolean = SetupGate.isDictatorImeEnabled(this)
+
+    /**
+     * One GitHub API request per press; the network is never touched
+     * automatically. Runs on a worker thread, results on the main thread.
+     */
+    private fun checkForUpdates() {
+        if (updateCheckInFlight) return
+        updateCheckInFlight = true
+        btnCheckUpdate.isEnabled = false
+        btnDownloadUpdate.visibility = View.GONE
+        txtUpdateStatus.visibility = View.VISIBLE
+        txtUpdateStatus.setTextColor(ContextCompat.getColor(this, R.color.setup_muted))
+        txtUpdateStatus.text = getString(R.string.setup_update_checking)
+        val currentVersion = appVersionName()
+        Thread {
+            val outcome = runCatching { UpdateChecker.check(currentVersion) }
+            runOnUiThread {
+                updateCheckInFlight = false
+                btnCheckUpdate.isEnabled = true
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val result = outcome.getOrNull()
+                val failure =
+                    outcome.exceptionOrNull()?.message ?: getString(R.string.setup_update_failed)
+                when {
+                    result == null -> {
+                        txtUpdateStatus.setTextColor(
+                            ContextCompat.getColor(this, R.color.dictator_warn),
+                        )
+                        txtUpdateStatus.text = failure
+                    }
+                    result.available -> {
+                        releaseUrl = result.url
+                        txtUpdateStatus.setTextColor(
+                            ContextCompat.getColor(this, R.color.dictator_ok),
+                        )
+                        txtUpdateStatus.text =
+                            getString(R.string.setup_update_available, result.latest, result.current)
+                        btnDownloadUpdate.text =
+                            getString(R.string.setup_update_download, result.latest)
+                        btnDownloadUpdate.visibility = View.VISIBLE
+                    }
+                    else -> {
+                        releaseUrl = ""
+                        txtUpdateStatus.setTextColor(
+                            ContextCompat.getColor(this, R.color.setup_muted),
+                        )
+                        txtUpdateStatus.text =
+                            getString(R.string.setup_update_current, result.current)
+                    }
+                }
+            }
+        }.start()
+    }
 
     private fun hasPermission(permission: String): Boolean =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

@@ -56,7 +56,7 @@ Speak — the text appears. On-device Russian STT. No cloud, no account.
 2. SmartScreen: **Подробнее** → **Выполнить в любом случае** (подписи Authenticode нет)
 3. В **Параметрах → Конфиденциальность → Микрофон** разрешите Dictator
 
-После установки приложение **не ходит в интернет**.
+После установки приложение **не ходит в интернет само**. Единственное сетевое действие — проверка обновлений по кнопке (Настройки → «Обновления»): один запрос к GitHub, только номер версии. Голос и текст не уходят никуда.
 
 ### Android
 
@@ -78,7 +78,7 @@ Android 10+ (arm64) gets a native app: a voice keyboard that commits text into t
 
 Download from [Releases](https://github.com/LenarBad/dictator/releases/latest): `Dictator-macos-aarch64.app.zip` or `Dictator-windows-x64.exe`. The Mac build is ad-hoc signed, so Gatekeeper will warn; on Windows, SmartScreen will warn (no Authenticode). Enable the microphone (and on Mac, Accessibility). A recording pill appears at the top of the screen while you speak.
 
-Full install steps (Russian): [docs/INSTALL.md](docs/INSTALL.md). Threat model: [SECURITY.md](SECURITY.md). Once installed, the app does not contact the network.
+Full install steps (Russian): [docs/INSTALL.md](docs/INSTALL.md). Threat model: [SECURITY.md](SECURITY.md). Once installed, the app never contacts the network on its own; the only exception is the manual update check (Settings → «Обновления»), a single version-only request to GitHub.
 
 ## Лицензия
 

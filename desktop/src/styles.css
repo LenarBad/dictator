@@ -470,6 +470,24 @@ select:disabled {
   color: var(--record);
 }
 
+.update-status {
+  margin: 8px 12px 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.update-status[data-state="ok"] {
+  color: var(--ok);
+}
+
+.update-status[data-state="error"] {
+  color: var(--record);
+}
+
+.update-download {
+  margin: 8px 12px 10px;
+}
+
 .sr {
   position: absolute;
   width: 1px;

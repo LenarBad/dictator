@@ -33,7 +33,7 @@ SetupActivity                     ← мастер первого запуска
 
 ```
 android/app/src/main/
-  AndroidManifest.xml             # без INTERNET
+  AndroidManifest.xml             # INTERNET только для ручной проверки обновлений
   aidl/io/lenar/dictator/stt/     # ISttService, ISttCallback
   java/io/lenar/dictator/
     ime/DictatorImeService.kt     # голосовая клавиатура (ViewBinding + XML, без Compose)
@@ -42,7 +42,7 @@ android/app/src/main/
     stt/AudioRecorder.kt, Chunker.kt, SegmentGate.kt, SttContract.kt
     tile/DictatorTileService.kt, TileSessionActivity.kt, TileSessionLaunch.kt
     recog/DictatorRecognitionService.kt
-    settings/SetupActivity.kt, SetupGate.kt, DictatorPrefs.kt
+    settings/SetupActivity.kt, SetupGate.kt, DictatorPrefs.kt, UpdateChecker.kt
   res/xml/method.xml              # subtype ru-RU, imeSubtypeMode="voice"
 ```
 

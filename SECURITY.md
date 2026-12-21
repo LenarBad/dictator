@@ -6,7 +6,7 @@ Email **lenar.rf@gmail.com** (private disclosure preferred). Please include OS v
 
 ## Threat model (desktop)
 
-Dictator is a local speech-to-text tray app for **macOS** (Apple Silicon) and **Windows** (x64). After install it does **not** contact the network. Recognition runs on-device (GigaAM via sherpa-onnx). Optional speaker separation adds two more local ONNX models (pyannote segmentation and NeMo TitaNet); those stay on the machine as well.
+Dictator is a local speech-to-text tray app for **macOS** (Apple Silicon) and **Windows** (x64). After install it does **not** contact the network on its own. The single exception is the manual update check (settings → «Обновления»): one GET to `api.github.com` per button press, sending nothing but the app version in the User-Agent; no audio or text leaves the machine. Recognition runs on-device (GigaAM via sherpa-onnx). Optional speaker separation adds two more local ONNX models (pyannote segmentation and NeMo TitaNet); those stay on the machine as well.
 
 ### Powerful permissions (by design)
 
@@ -42,7 +42,7 @@ See [docs/INSTALL.md](docs/INSTALL.md). Trust is: open source + your own build, 
 
 ### Android
 
-Sideloaded APK from GitHub Releases (not on the Play Store), signed with the repository's public sideload key (`android/sideload.jks`) — anyone can rebuild and re-sign; treat trust like the unsigned desktop builds. The app declares **no INTERNET permission**: microphone, POST_NOTIFICATIONS, and a microphone-type foreground service only, recognition on-device via sherpa-onnx JNI. On-device traces mirror the desktop: clipboard (when paste is enabled) and notification previews. Architecture: [docs/ANDROID.md](docs/ANDROID.md).
+Sideloaded APK from GitHub Releases (not on the Play Store), signed with the repository's public sideload key (`android/sideload.jks`) — anyone can rebuild and re-sign; treat trust like the unsigned desktop builds. The app declares **INTERNET only for the manual update check** (setup screen → «Проверить обновления», one GET to `api.github.com` per press); the rest of the permissions are microphone, POST_NOTIFICATIONS, and a microphone-type foreground service, recognition on-device via sherpa-onnx JNI. On-device traces mirror the desktop: clipboard (when paste is enabled) and notification previews. Architecture: [docs/ANDROID.md](docs/ANDROID.md).
 
 ### Data that can remain on the machine
 
@@ -55,4 +55,4 @@ Sideloaded APK from GitHub Releases (not on the Play Store), signed with the rep
 
 - STT weights are fetched by `scripts/fetch-stt-model.sh` with a pinned SHA-256 of the upstream archive
 - Diarization weights are fetched by `scripts/fetch-diarize-model.sh` (also invoked from `fetch-stt-model.sh`) with pinned SHA-256 checksums
-- App code has no updater and no analytics SDK
+- App code has no automatic updater and no analytics SDK; the manual update check (desktop and Android) sends only the app version to the GitHub API and never installs anything by itself

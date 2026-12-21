@@ -18,6 +18,10 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
+# Manual update check only (settings → «Проверить обновления»). The app never
+# contacts the network on its own; keep this crate out of any startup path.
+ureq = "2"
 dirs = "6"
 # 0.15 leaks the CoreAudio stream on non-default mics, so the orange
 # Control Center indicator stays after dictation stops.
