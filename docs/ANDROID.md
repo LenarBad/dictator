@@ -11,7 +11,7 @@ Android — тот же продукт, что desktop: офлайн, русск
 | Откуда старт | Куда текст |
 |---|---|
 | Микрофон на панели IME (Dictator как клавиатура) | `commitText` в поле + копия в буфер; опциональный возврат к прежней клавиатуре |
-| Плитка Quick Settings | Только буфер + уведомление «Скопирова­но, вставьте»; `InputConnection` живёт только в IME |
+| Плитка Quick Settings | Буфер + уведомление «Скопирова­но, вставьте»; в окне сессии текст можно исправить и додиктовать (ниже); `InputConnection` живёт только в IME |
 | `ACTION_RECOGNIZE_SPEECH` (FlorisBoard, HeliBoard, AOSP, SwiftKey) | Bundle распознавания в вызывающее приложение |
 
 **Gboard и Samsung Keyboard свой микрофон третьим не отдают** — ограничение рынка, не баг. Dictator — голосовая клавиатура рядом с Gboard, не замена: нажатия не читаются.
@@ -29,6 +29,16 @@ SetupActivity                     ← мастер первого запуска
 - Чанки как на desktop: < 0.35 с — пусто, > ~24 с — куски по 20 с с перекрытием. Потолок сеанса 180 с.
 - Foreground service с типом `microphone`; сессия из плитки переживает свёрнутый диалог (`TileSessionActivity`, `startActivityAndCollapse` синхронно из `onClick` — иначе на Android 14+ «Starting FGS…» и обрезанный микрофон).
 
+## Окно сессии: правка и дозапись
+
+Если «Закрывать окно сессии сразу после распознавания» выключено, после стопа окно переходит в просмотр: распознанный текст можно исправить прямо в окне (буфер сам синхронизируется с правкой) или очистить кнопкой «Очистить». «Записать заново» спрашивает, что делать с текущим текстом:
+
+- «Продолжить — вставить в место курсора» — новая запись встраивается в позицию курсора в предпросмотре;
+- «Продолжить — добавить в конец» — новая запись добавляется в конец;
+- «Начать заново» — старый текст стирается, результат его заменяет.
+
+Слияние — чистая функция `TranscriptMerge` (юнит-тесты). Состояние дозаписи живёт в `TileRerunState` на уровне процесса: если свернуть окно во время дозаписи, новое окно подключится к идущей сессии и слинёт результат с прежним текстом. При ошибке записи прежний текст возвращается в окно и в буфер.
+
 ## Где код
 
 ```
@@ -40,7 +50,8 @@ android/app/src/main/
     stt/SttService.kt             # android:process=":stt"
     stt/Engine.kt                 # sherpa-onnx OfflineRecognizer, только из :stt
     stt/AudioRecorder.kt, Chunker.kt, SegmentGate.kt, SttContract.kt
-    tile/DictatorTileService.kt, TileSessionActivity.kt, TileSessionLaunch.kt
+    tile/DictatorTileService.kt, TileSessionActivity.kt, TileSessionLaunch.kt,
+    tile/TranscriptMerge.kt
     recog/DictatorRecognitionService.kt
     settings/SetupActivity.kt, SetupGate.kt, DictatorPrefs.kt, UpdateChecker.kt
   res/xml/method.xml              # subtype ru-RU, imeSubtypeMode="voice"

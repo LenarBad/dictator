@@ -27,6 +27,7 @@
         android:textStyle="bold" />
 
     <TextView
+        android:id="@+id/txtHint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -46,12 +47,15 @@
         android:padding="12dp"
         android:visibility="gone">
 
-        <TextView
+        <EditText
             android:id="@+id/txtTranscript"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@null"
+            android:enabled="false"
+            android:gravity="top"
+            android:inputType="textMultiLine|textCapSentences"
             android:textColor="@color/dictator_text"
-            android:textIsSelectable="true"
             android:textSize="16sp" />
     </ScrollView>
 
@@ -65,11 +69,44 @@
         android:progress="0"
         android:progressTint="@color/dictator_accent" />
 
+    <LinearLayout
+        android:id="@+id/reviewActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRecordAgain"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:text="@string/tile_session_record_again"
+            android:textAllCaps="false"
+            app:backgroundTint="@color/dictator_accent"
+            app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnClear"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:text="@string/tile_session_clear"
+            android:textAllCaps="false"
+            android:textColor="@color/dictator_text"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/dictator_text_muted" />
+    </LinearLayout>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnStop"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="12dp"
         android:enabled="false"
         android:text="@string/tile_session_stop"
         android:textAllCaps="false"
