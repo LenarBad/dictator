@@ -623,6 +623,50 @@ select:disabled {
   overflow-wrap: anywhere;
 }
 
+.dict-from-last {
+  padding: 2px 12px 12px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-item .row-copy {
+  gap: 1px;
+}
+
+.history-time {
+  font-size: 11px;
+  color: var(--hint);
+}
+
+.history-text {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-item .ghost {
+  flex: 0 0 auto;
+}
+
+.history-empty {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.history-foot {
+  border-top: 0.5px solid var(--sep);
+}
+
+.history-foot:last-child {
+  border-bottom: none;
+}
+
 @keyframes pulse {
   0%,
   100% {

@@ -94,6 +94,10 @@ pub struct SegmentRun {
     error: Arc<Mutex<Option<String>>>,
     /// Seconds already queued, not including the open microphone buffer.
     handed_seconds: f64,
+    /// 16 kHz mono audio for the history ring, capped at 60 s.
+    audio: Vec<f32>,
+    /// Whole session length in seconds, including anything the cap dropped.
+    audio_seconds: f64,
     worker: thread::JoinHandle<()>,
 }
 
@@ -136,8 +140,8 @@ pub fn stop_and_transcribe(app: &AppHandle) -> AppStatus {
         thread::spawn(move || finish_chunks(&handle, run, tail, origin, prefix));
         return AppStatus::Transcribing;
     }
-    let path = match state.recorder.lock().expect("recorder").stop() {
-        Ok(path) => path,
+    let (path, capture) = match state.recorder.lock().expect("recorder").stop_with_samples() {
+        Ok(pair) => pair,
         Err(err) => {
             drop(_gate);
             crate::notify::show("Dictator", &format!("Не удалось остановить запись: {err}"));
@@ -147,7 +151,7 @@ pub fn stop_and_transcribe(app: &AppHandle) -> AppStatus {
     };
     drop(_gate);
     let handle = app.clone();
-    thread::spawn(move || transcribe_and_deliver(&handle, path));
+    thread::spawn(move || transcribe_and_deliver(&handle, path, Some(capture)));
     AppStatus::Transcribing
 }
 
@@ -188,8 +192,15 @@ impl Drop for TempWav {
     }
 }
 
-fn transcribe_and_deliver(app: &AppHandle, path: PathBuf) {
+fn transcribe_and_deliver(app: &AppHandle, path: PathBuf, capture: Option<crate::recorder::RawCapture>) {
     let wav = TempWav(path);
+    // History audio comes from the recording buffer, not from the temp file.
+    let audio = capture
+        .map(resample_capture)
+        .filter(|samples| {
+            crate::wav::duration_seconds(samples, crate::wav::SAMPLE_RATE)
+                <= crate::history::MAX_AUDIO_SECONDS
+        });
     let diarize = app
         .state::<AppState>()
         .settings
@@ -215,7 +226,7 @@ fn transcribe_and_deliver(app: &AppHandle, path: PathBuf) {
             let engine = slot.as_mut().ok_or("STT engine missing")?;
             engine.transcribe(&wav.0)?
         };
-        publish_transcript(app, text.trim().to_string());
+        publish_transcript(app, text.trim().to_string(), audio);
         Ok(())
     })();
     if let Err(err) = result {
@@ -261,6 +272,8 @@ fn spawn_segment_worker(app: AppHandle) -> SegmentRun {
         parts,
         error,
         handed_seconds: 0.0,
+        audio: Vec::new(),
+        audio_seconds: 0.0,
         worker,
     }
 }
@@ -351,6 +364,8 @@ fn rotate_segment(state: &AppState) -> Result<f64, ()> {
         return Err(());
     };
     run.handed_seconds += seconds;
+    run.audio_seconds += seconds;
+    append_history_audio(&mut run.audio, &samples);
     run.tx.send(samples).map_err(|_| ())?;
     Ok(seconds)
 }
@@ -378,6 +393,11 @@ pub struct ChunkRun {
     /// Seconds at the front of the next chunk that repeat this chunk's tail.
     pending_prefix: f64,
     next_chunk: u32,
+    /// 16 kHz mono audio for the history ring, capped at 60 s. Overlap between
+    /// chunks is not accumulated twice.
+    audio: Vec<f32>,
+    /// Whole session length in seconds, including anything the cap dropped.
+    audio_seconds: f64,
     worker: thread::JoinHandle<()>,
 }
 
@@ -418,6 +438,8 @@ fn spawn_chunk_worker(app: AppHandle) -> ChunkRun {
         origin_seconds: 0.0,
         pending_prefix: 0.0,
         next_chunk: 0,
+        audio: Vec::new(),
+        audio_seconds: 0.0,
         worker,
     }
 }
@@ -444,6 +466,10 @@ fn rotate_chunk(state: &AppState) -> Result<f64, ()> {
         duration
     };
     if !samples.is_empty() {
+        let exclusive_n =
+            (exclusive * f64::from(crate::wav::SAMPLE_RATE)).round() as usize;
+        run.audio_seconds += exclusive;
+        append_history_audio(&mut run.audio, &samples[..exclusive_n.min(samples.len())]);
         let chunk = run.next_chunk;
         run.next_chunk = chunk.saturating_add(1);
         run.tx
@@ -475,6 +501,8 @@ fn finish_chunks(
         prints,
         error,
         worker,
+        mut audio,
+        mut audio_seconds,
         ..
     } = run;
     let mut skip = false;
@@ -485,6 +513,13 @@ fn finish_chunks(
                 skip = true;
                 crate::notify::show("Dictator", "Слишком короткая запись");
             } else if !samples.is_empty() {
+                // The prefix repeats the previous chunk's tail; only the rest
+                // is new audio for the history ring.
+                let prefix_n = (prefix * f64::from(crate::wav::SAMPLE_RATE)).round() as usize;
+                audio_seconds += (duration - prefix).max(0.0);
+                if audio_seconds <= crate::history::MAX_AUDIO_SECONDS {
+                    append_history_audio(&mut audio, &samples[prefix_n.min(samples.len())..]);
+                }
                 let _ = tx.send(ChunkJob {
                     samples,
                     origin,
@@ -524,7 +559,11 @@ fn finish_chunks(
     let (segments, texts) = crate::chunk_diarize::label_turns_for(&kept, &voice_prints, speakers);
     note_diarization(&segments);
     let text = crate::speakers::format(&segments, &texts);
-    publish_transcript(app, text.trim().to_string());
+    publish_transcript(
+        app,
+        text.trim().to_string(),
+        history_audio(audio, audio_seconds),
+    );
     set_status(app, AppStatus::Idle);
 }
 
@@ -703,6 +742,8 @@ fn finish_segments(
         parts,
         error,
         worker,
+        mut audio,
+        mut audio_seconds,
         ..
     } = run;
     let mut skip_tail = false;
@@ -713,6 +754,10 @@ fn finish_segments(
                 skip_tail = true;
                 crate::notify::show("Dictator", "Слишком короткая запись");
             } else if !samples.is_empty() {
+                audio_seconds += duration;
+                if audio_seconds <= crate::history::MAX_AUDIO_SECONDS {
+                    append_history_audio(&mut audio, &samples);
+                }
                 let _ = tx.send(samples);
             }
         }
@@ -736,12 +781,28 @@ fn finish_segments(
         return;
     }
     let text = parts.lock().expect("parts").join(" ").trim().to_string();
-    publish_transcript(app, text);
+    publish_transcript(app, text, history_audio(audio, audio_seconds));
     set_status(app, AppStatus::Idle);
 }
 
 fn resample_capture(raw: crate::recorder::RawCapture) -> Vec<f32> {
     crate::wav::resample(&raw.samples, raw.capture_rate, crate::wav::SAMPLE_RATE)
+}
+
+/// Keep at most 60 s of 16 kHz mono audio for the history ring.
+fn append_history_audio(buffer: &mut Vec<f32>, samples: &[f32]) {
+    let cap = (crate::history::MAX_AUDIO_SECONDS * f64::from(crate::wav::SAMPLE_RATE)) as usize;
+    let room = cap.saturating_sub(buffer.len());
+    buffer.extend_from_slice(&samples[..room.min(samples.len())]);
+}
+
+/// The ring keeps audio only while the whole session still fits the cap;
+/// a longer session is remembered as text only.
+fn history_audio(audio: Vec<f32>, audio_seconds: f64) -> Option<Vec<f32>> {
+    if audio.is_empty() || audio_seconds > crate::history::MAX_AUDIO_SECONDS {
+        return None;
+    }
+    Some(audio)
 }
 
 fn transcribe_segment(app: &AppHandle, samples: &[f32]) -> Result<String, String> {
@@ -755,7 +816,7 @@ fn transcribe_segment(app: &AppHandle, samples: &[f32]) -> Result<String, String
     engine.transcribe_samples(samples, crate::wav::SAMPLE_RATE)
 }
 
-fn publish_transcript(app: &AppHandle, text: String) {
+fn publish_transcript(app: &AppHandle, text: String, audio: Option<Vec<f32>>) {
     if take_cancel(app) {
         crate::notify::show("Dictator", "Отменено");
         return;
@@ -787,6 +848,14 @@ fn publish_transcript(app: &AppHandle, text: String) {
         crate::notify::show("Dictator", "Отменено");
         return;
     }
+    let audio_pcm = audio
+        .filter(|samples| crate::history::audio_fits(samples.len(), crate::wav::SAMPLE_RATE))
+        .map(|samples| crate::history::to_pcm16(&samples));
+    app.state::<AppState>()
+        .history
+        .lock()
+        .expect("history")
+        .record(&settings, &text, audio_pcm);
     let delivery = match crate::paste::deliver_text(
         app,
         &text,

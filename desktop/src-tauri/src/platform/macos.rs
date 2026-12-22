@@ -269,6 +269,11 @@ pub fn write_clipboard_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Plain copy for the history list and the «last dictation» tray item.
+pub fn copy_text(text: &str) -> Result<(), String> {
+    write_clipboard_text(text)
+}
+
 fn paste_command_v() -> Result<(), String> {
     unsafe {
         let cmd_down = CGEventCreateKeyboardEvent(ptr::null_mut(), KEY_COMMAND, true);

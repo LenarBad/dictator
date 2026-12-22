@@ -23,6 +23,11 @@ enum RecCmd {
     Stop {
         reply: Sender<Result<std::path::PathBuf, String>>,
     },
+    /// Stop and return both the WAV path and the open buffer, so the history
+    /// can keep audio without re-reading the file.
+    StopWithSamples {
+        reply: Sender<Result<(std::path::PathBuf, RawCapture), String>>,
+    },
     /// Stop the microphone and return the open buffer without writing a file.
     StopSamples {
         reply: Sender<Result<RawCapture, String>>,
@@ -308,6 +313,17 @@ impl Recorder {
             .map_err(|_| "microphone thread exited".to_string())?
     }
 
+    /// Stop and hand back both the WAV path and the raw buffer samples, so the
+    /// history keeps audio without re-reading the file.
+    pub fn stop_with_samples(&self) -> Result<(std::path::PathBuf, RawCapture), String> {
+        let (reply, rx) = mpsc::channel();
+        self.tx
+            .send(RecCmd::StopWithSamples { reply })
+            .map_err(|_| "microphone thread exited".to_string())?;
+        rx.recv()
+            .map_err(|_| "microphone thread exited".to_string())?
+    }
+
     pub fn stop_samples(&self) -> Result<RawCapture, String> {
         let (reply, rx) = mpsc::channel();
         self.tx
@@ -382,6 +398,9 @@ fn recorder_loop(rx: mpsc::Receiver<RecCmd>, meter: Arc<Mutex<LevelMeter>>) {
             RecCmd::Stop { reply } => {
                 let _ = reply.send(stop_inner(&mut inner));
             }
+            RecCmd::StopWithSamples { reply } => {
+                let _ = reply.send(stop_with_samples_inner(&mut inner));
+            }
             RecCmd::StopSamples { reply } => {
                 let _ = reply.send(stop_samples_inner(&mut inner));
             }
@@ -453,6 +472,16 @@ fn stop_inner(inner: &mut Inner) -> Result<std::path::PathBuf, String> {
     let path = unique_wav_path();
     wav::write_pcm16_wav(&path, &prepared, SAMPLE_RATE)?;
     Ok(path)
+}
+
+fn stop_with_samples_inner(
+    inner: &mut Inner,
+) -> Result<(std::path::PathBuf, RawCapture), String> {
+    let captured = stop_samples_inner(inner)?;
+    let prepared = wav::resample(&captured.samples, captured.capture_rate, SAMPLE_RATE);
+    let path = unique_wav_path();
+    wav::write_pcm16_wav(&path, &prepared, SAMPLE_RATE)?;
+    Ok((path, captured))
 }
 
 fn stop_samples_inner(inner: &mut Inner) -> Result<RawCapture, String> {

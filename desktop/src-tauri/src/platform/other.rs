@@ -16,6 +16,10 @@ pub fn is_trusted() -> bool {
     true
 }
 
+pub fn copy_text(_text: &str) -> Result<(), String> {
+    Err("копирование не поддерживается на этой платформе".to_string())
+}
+
 pub fn microphone_trusted() -> bool {
     true
 }

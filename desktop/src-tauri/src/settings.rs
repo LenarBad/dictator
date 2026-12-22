@@ -45,6 +45,14 @@ pub struct Settings {
     pub diarization_chunked: bool,
     /// Older settings files still contain this. The session cap is fixed.
     pub max_recording_seconds: f64,
+    /// Remember the last dictations in memory (a ring of 20 plus the always-kept
+    /// «last dictation»). Old settings files omit this and stay off.
+    #[serde(default)]
+    pub history_enabled: bool,
+    /// Also keep up to 60 s of audio per remembered phrase. Needs
+    /// `history_enabled`; alone it stores nothing. Old files omit this and stay off.
+    #[serde(default)]
+    pub history_audio: bool,
 }
 
 impl Default for Settings {
@@ -64,6 +72,8 @@ impl Default for Settings {
             diarization_speakers: default_diarization_speakers(),
             diarization_chunked: false,
             max_recording_seconds: 180.0,
+            history_enabled: false,
+            history_audio: false,
         }
     }
 }
@@ -165,6 +175,19 @@ mod tests {
         assert!(!settings.paste_enabled);
         assert!(!settings.paste_only_original_field);
         assert_eq!(settings.max_recording_seconds, 90.0);
+        assert!(!settings.history_enabled);
+        assert!(!settings.history_audio);
+    }
+
+    #[test]
+    fn history_fields_default_off() {
+        let settings: Settings = serde_json::from_str("{}").expect("parse");
+        assert!(!settings.history_enabled);
+        assert!(!settings.history_audio);
+        let settings: Settings =
+            serde_json::from_str(r#"{"history_enabled":true}"#).expect("parse");
+        assert!(settings.history_enabled);
+        assert!(!settings.history_audio);
     }
 
     #[test]

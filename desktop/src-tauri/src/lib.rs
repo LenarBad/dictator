@@ -1,12 +1,14 @@
 mod chunk_diarize;
 mod diarize;
 mod dictionary;
+mod history;
 mod hotkey;
 mod hud;
 mod notify;
 mod paste;
 mod pipeline;
 mod platform;
+mod player;
 mod ptt;
 mod recorder;
 mod segment;
@@ -55,6 +57,7 @@ struct TrayItems {
     status: MenuItem<Wry>,
     hotkey: MenuItem<Wry>,
     toggle: MenuItem<Wry>,
+    copy_last: MenuItem<Wry>,
 }
 
 pub(crate) struct AppState {
@@ -75,6 +78,8 @@ pub(crate) struct AppState {
     pub chunk_run: Mutex<Option<pipeline::ChunkRun>>,
     pub ptt: Mutex<ptt::PttLogic>,
     pub cancel_paste: Mutex<bool>,
+    pub history: Mutex<history::History>,
+    pub player: Mutex<player::Player>,
 }
 
 #[derive(Serialize)]
@@ -152,6 +157,10 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     if !next.diarization_enabled {
         *app.state::<AppState>().diarizer.lock().expect("diarizer") = None;
     }
+    if !next.history_enabled {
+        // Turning history off clears what was collected, it does not hide it.
+        app.state::<AppState>().history.lock().expect("history").clear();
+    }
     refresh_tray(&app);
     Ok(next)
 }
@@ -183,6 +192,56 @@ fn save_dictionary(
 fn preview_dictionary(text: String, rules: Vec<dictionary::Rule>) -> String {
     let rules = dictionary::sanitize(rules);
     dictionary::apply_dictionary(&text, &rules)
+}
+
+#[tauri::command]
+fn get_history(app: AppHandle) -> Vec<history::HistoryItem> {
+    app.state::<AppState>().history.lock().expect("history").entries()
+}
+
+#[tauri::command]
+fn copy_history_item(app: AppHandle, index: usize) -> Result<(), String> {
+    let text = app
+        .state::<AppState>()
+        .history
+        .lock()
+        .expect("history")
+        .text_at(index)
+        .map(str::to_string)
+        .ok_or_else(|| "диктовка не найдена".to_string())?;
+    crate::platform::copy_text(&text)
+}
+
+#[tauri::command]
+fn play_history_item(app: AppHandle, index: usize) -> Result<(), String> {
+    let audio = app
+        .state::<AppState>()
+        .history
+        .lock()
+        .expect("history")
+        .audio_at(index)
+        .map(<[i16]>::to_vec)
+        .ok_or_else(|| "звук не записан".to_string())?;
+    app.state::<AppState>()
+        .player
+        .lock()
+        .expect("player")
+        .play(&audio)
+}
+
+#[tauri::command]
+fn clear_history(app: AppHandle) {
+    app.state::<AppState>().history.lock().expect("history").clear();
+}
+
+#[tauri::command]
+fn get_last_phrase(app: AppHandle) -> Option<String> {
+    app.state::<AppState>()
+        .history
+        .lock()
+        .expect("history")
+        .last_phrase()
+        .map(str::to_string)
 }
 
 #[tauri::command]
@@ -238,6 +297,8 @@ pub fn run() {
             chunk_run: Mutex::new(None),
             ptt: Mutex::new(ptt_logic),
             cancel_paste: Mutex::new(false),
+            history: Mutex::new(history::History::default()),
+            player: Mutex::new(player::Player::default()),
         })
         .setup(|app| {
             build_tray(app.handle())?;
@@ -289,6 +350,11 @@ pub fn run() {
             open_permission,
             pause_hotkey,
             resume_hotkey,
+            get_history,
+            copy_history_item,
+            play_history_item,
+            clear_history,
+            get_last_phrase,
             update::check_update,
             update::open_release
         ])
@@ -484,6 +550,13 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let status = MenuItem::with_id(app, "status", "Статус: Ожидание", false, None::<&str>)?;
     let hotkey = MenuItem::with_id(app, "hotkey", "Хоткей: ctrl+shift+d", false, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Записать", true, None::<&str>)?;
+    let copy_last = MenuItem::with_id(
+        app,
+        "copy-last",
+        "Скопировать последнюю диктовку",
+        false,
+        None::<&str>,
+    )?;
     let settings = MenuItem::with_id(app, "settings", "Настройки…", true, None::<&str>)?;
     let version = MenuItem::with_id(
         app,
@@ -500,6 +573,7 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             &hotkey,
             &PredefinedMenuItem::separator(app)?,
             &toggle,
+            &copy_last,
             &settings,
             &PredefinedMenuItem::separator(app)?,
             &version,
@@ -514,6 +588,7 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .tooltip("Dictator")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => schedule_toggle(app),
+            "copy-last" => copy_last_phrase(app),
             "settings" => show_settings(app),
             "quit" => {
                 pipeline::shutdown(app);
@@ -533,8 +608,26 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             status,
             hotkey,
             toggle,
+            copy_last,
         });
     Ok(())
+}
+
+fn copy_last_phrase(app: &AppHandle) {
+    let text = app
+        .state::<AppState>()
+        .history
+        .lock()
+        .expect("history")
+        .last_phrase()
+        .map(str::to_string);
+    let Some(text) = text else {
+        return;
+    };
+    match crate::platform::copy_text(&text) {
+        Ok(()) => crate::notify::show("Dictator", "Скопировано"),
+        Err(err) => crate::notify::show("Dictator", &format!("Буфер недоступен: {err}")),
+    }
 }
 
 fn toggle_recording_inner(app: &AppHandle) -> Result<AppStatus, String> {
@@ -586,6 +679,8 @@ fn refresh_tray_on_main(app: &AppHandle) {
         };
         let _ = items.toggle.set_text(toggle_label);
         let _ = items.toggle.set_enabled(status != AppStatus::Transcribing);
+        let has_last = state.history.lock().expect("history").last_phrase().is_some();
+        let _ = items.copy_last.set_enabled(has_last);
     }
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(format!("Dictator — {} ({hotkey})", status.label_ru())));

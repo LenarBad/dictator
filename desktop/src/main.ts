@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { mountDictionary } from "./dictionary.ts";
+import { mountDictionary, refreshDictFromLast } from "./dictionary.ts";
+import { mountHistory, refreshHistory } from "./history.ts";
 import { comboFromKeyboardEvent, formatHotkey, modifierTokens } from "./format.ts";
 
 type AppStatus = "idle" | "recording" | "transcribing";
@@ -22,6 +23,8 @@ type Settings = {
   diarization_enabled: boolean;
   diarization_speakers: number;
   diarization_chunked: boolean;
+  history_enabled: boolean;
+  history_audio: boolean;
   max_recording_seconds: number;
 };
 
@@ -235,6 +238,8 @@ function fillForm(state: UiState) {
   const diarization = document.querySelector<HTMLInputElement>("#diarization_enabled");
   const speakers = document.querySelector<HTMLSelectElement>("#diarization_speakers");
   const chunked = document.querySelector<HTMLInputElement>("#diarization_chunked");
+  const historyEnabled = document.querySelector<HTMLInputElement>("#history_enabled");
+  const historyAudio = document.querySelector<HTMLInputElement>("#history_audio");
   if (hotkey) hotkey.value = state.settings.hotkey;
   setText("#hotkey-display", formatHotkey(state.settings.hotkey));
   if (paste) paste.checked = state.settings.paste_enabled;
@@ -253,6 +258,9 @@ function fillForm(state: UiState) {
   }
   if (chunked) chunked.checked = state.settings.diarization_chunked;
   syncDiarizationOptions();
+  if (historyEnabled) historyEnabled.checked = state.settings.history_enabled;
+  if (historyAudio) historyAudio.checked = state.settings.history_audio;
+  syncHistoryOptions();
   keptRecordingLimit = state.settings.max_recording_seconds;
   fillMicrophones(state);
   setText("#app-version", state.app_version);
@@ -279,6 +287,10 @@ function readForm(): Settings {
   const speakers = speakersRaw === 2 || speakersRaw === 3 ? speakersRaw : -1;
   const chunked =
     document.querySelector<HTMLInputElement>("#diarization_chunked")?.checked ?? false;
+  const historyEnabled =
+    document.querySelector<HTMLInputElement>("#history_enabled")?.checked ?? false;
+  const historyAudio =
+    document.querySelector<HTMLInputElement>("#history_audio")?.checked ?? false;
   const mic = document.querySelector<HTMLSelectElement>("#microphone_name")?.value.trim() ?? "";
   return {
     hotkey,
@@ -294,6 +306,8 @@ function readForm(): Settings {
     diarization_enabled: diarization,
     diarization_speakers: speakers,
     diarization_chunked: chunked,
+    history_enabled: historyEnabled,
+    history_audio: historyAudio,
     max_recording_seconds: keptRecordingLimit,
   };
 }
@@ -352,6 +366,15 @@ function syncDiarizationOptions() {
   }
 }
 
+function syncHistoryOptions() {
+  const enabled =
+    document.querySelector<HTMLInputElement>("#history_enabled")?.checked ?? false;
+  const audio = document.querySelector<HTMLInputElement>("#history_audio");
+  if (!audio) return;
+  audio.disabled = !enabled;
+  audio.closest(".row")?.classList.toggle("muted", !enabled);
+}
+
 function queueSave() {
   if (capturingHotkey) return;
   window.clearTimeout(saveTimer);
@@ -380,6 +403,7 @@ async function persist() {
       saved.hotkey,
     );
     showFormStatus("Сохранено");
+    void refreshHistory();
   } catch (error) {
     showFormStatus(String(error), true);
     try {
@@ -477,6 +501,8 @@ function previewState(): UiState {
       diarization_enabled: false,
       diarization_speakers: -1,
       diarization_chunked: false,
+      history_enabled: false,
+      history_audio: false,
       max_recording_seconds: 180,
     },
     recording_wired: true,
@@ -500,6 +526,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     showFormStatus("Превью без приложения — запись и сохранение здесь не работают.", true);
   }
   void mountDictionary();
+  void mountHistory();
 
   document.querySelector("#settings-form")?.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -509,6 +536,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     syncDiarizationOptions();
     syncPttOptions();
     syncPasteOptions();
+    syncHistoryOptions();
     queueSave();
   });
   document.querySelector("#toggle")?.addEventListener("click", async () => {
@@ -588,6 +616,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     } catch {
       /* settings window may be hidden */
     }
+    void refreshHistory();
+    void refreshDictFromLast();
   });
 
   try {

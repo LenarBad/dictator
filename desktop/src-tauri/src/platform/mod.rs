@@ -20,9 +20,9 @@ use other as sys;
 use win as sys;
 
 pub use sys::{
-    capture_frontmost, deliver_text, demote_hud, is_trusted, microphone_trusted, notify,
-    on_settings_closed, on_settings_opened, on_setup, open_permission, style_hud, style_settings,
-    FocusTarget,
+    capture_frontmost, copy_text, deliver_text, demote_hud, is_trusted, microphone_trusted,
+    notify, on_settings_closed, on_settings_opened, on_setup, open_permission, style_hud,
+    style_settings, FocusTarget,
 };
 
 /// What `deliver_text` did. The phrase itself stays out of logs and this enum.

@@ -171,6 +171,41 @@
           </div>
         </section>
 
+        <section>
+          <h2>История</h2>
+          <div class="group">
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="history_enabled">Помнить последние диктовки</label>
+                <span class="hint">Двадцать последних фраз, только в памяти. Выключенный тумблер стирает список</span>
+              </div>
+              <label class="switch">
+                <input id="history_enabled" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <label class="row-title" for="history_audio">Помнить ещё и звук</label>
+                <span class="hint">До минуты на фразу, только в памяти. Длиннее — только текст</span>
+              </div>
+              <label class="switch">
+                <input id="history_audio" type="checkbox" />
+                <span class="knob"></span>
+              </label>
+            </div>
+            <div id="history-list" class="history-list" hidden></div>
+            <p id="history-empty" class="history-empty">Здесь появятся последние фразы.</p>
+            <div class="row history-foot">
+              <div class="row-copy">
+                <span class="row-title">Стереть историю</span>
+                <span class="hint">Последняя фраза останется — её держат меню и словарь</span>
+              </div>
+              <button type="button" id="history-clear" class="ghost">Стереть</button>
+            </div>
+          </div>
+        </section>
+
         <p id="form-status" class="form-status" hidden></p>
       </form>
 
@@ -225,6 +260,9 @@
               <output id="dict-check-out" for="dict-check" aria-label="Результат"></output>
             </div>
           </div>
+          <div class="dict-from-last">
+            <button type="button" class="ghost" id="dict-from-last" hidden>Добавить из последней диктовки</button>
+          </div>
         </div>
       </section>
       <template id="dict-rule">
@@ -234,6 +272,16 @@
           <td class="mid"><input class="cases" type="checkbox" aria-label="Падежи" /></td>
           <td><button type="button" class="ghost delete">Удалить</button></td>
         </tr>
+      </template>
+      <template id="history-item">
+        <div class="row history-item">
+          <div class="row-copy">
+            <span class="history-time"></span>
+            <span class="history-text"></span>
+          </div>
+          <button type="button" class="ghost copy">Скопировать</button>
+          <button type="button" class="ghost listen" hidden>Слушать</button>
+        </div>
       </template>
 
       <section id="permissions">

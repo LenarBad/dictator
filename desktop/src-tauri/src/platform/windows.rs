@@ -137,6 +137,11 @@ fn write_clipboard_text(text: &str) -> Result<(), String> {
     write_clipboard(text, false)
 }
 
+/// Plain copy for the history list and the «last dictation» tray item.
+pub fn copy_text(text: &str) -> Result<(), String> {
+    write_clipboard_text(text)
+}
+
 /// Dictation written for Ctrl+V. The extra format keeps that temporary
 /// payload out of clipboard history. Restoring the previous text does not
 /// use this path.

@@ -162,6 +162,36 @@ function addRule() {
   void refreshPreview();
 }
 
+export async function refreshDictFromLast() {
+  const button = document.querySelector<HTMLButtonElement>("#dict-from-last");
+  if (!button) return;
+  if (!canInvoke()) {
+    button.hidden = true;
+    return;
+  }
+  try {
+    const phrase = await invoke<string | null>("get_last_phrase");
+    button.hidden = phrase === null || phrase.trim() === "";
+  } catch {
+    button.hidden = true;
+  }
+}
+
+async function fillFromLastPhrase() {
+  if (!canInvoke()) return;
+  try {
+    const phrase = await invoke<string | null>("get_last_phrase");
+    if (!phrase) return;
+    const heard = document.querySelector<HTMLInputElement>("#dict-add-heard");
+    if (heard) heard.value = phrase;
+    addError = "";
+    refreshDictError();
+    document.querySelector<HTMLInputElement>("#dict-add-write")?.focus();
+  } catch {
+    /* preview */
+  }
+}
+
 export async function mountDictionary() {
   const root = document.querySelector("#dictionary");
   if (!root) return;
@@ -217,7 +247,11 @@ export async function mountDictionary() {
   document.querySelector("#dict-check")?.addEventListener("input", () => {
     void refreshPreview();
   });
+  document.querySelector("#dict-from-last")?.addEventListener("click", () => {
+    void fillFromLastPhrase();
+  });
 
   syncEmpty();
   void refreshPreview();
+  void refreshDictFromLast();
 }
