@@ -71,7 +71,7 @@
     <string name="tile_session_done">Готово</string>
     <string name="tile_session_close">Закрыть</string>
     <string name="tile_session_review_hint">Можно исправить текст или записать заново — буфер обновится</string>
-    <string name="tile_session_record_again">Записать заново</string>
+    <string name="tile_session_record_again">Записать ещё</string>
     <string name="tile_session_clear">Очистить</string>
     <string name="tile_session_cleared">Текст удалён</string>
     <string name="tile_rerun_title">Что делать с текстом?</string>
