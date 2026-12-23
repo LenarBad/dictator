@@ -1,4 +1,4 @@
-# Build Dictator.app on Apple Silicon and attach a zip to the GitHub Release.
+# Build Dictator.app on Apple Silicon and attach a DMG to the GitHub Release.
 #
 # Cut a desktop release (Mac + Windows). Android uses tag android-vX.Y.Z.
 #   git tag v0.1.0
@@ -70,9 +70,6 @@ jobs:
         working-directory: desktop
         run: npm run tauri build -- --bundles app --target aarch64-apple-darwin
 
-      - name: Zip .app
-        run: bash scripts/package-macos-zip.sh
-
       - name: Install create-dmg
         run: brew install create-dmg
 
@@ -99,16 +96,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Dictator-macos-aarch64
-          path: |
-            Dictator-macos-aarch64.app.zip
-            Dictator-macos-aarch64.dmg
+          path: Dictator-macos-aarch64.dmg
           if-no-files-found: error
 
       - name: Attach zip to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            Dictator-macos-aarch64.app.zip
-            Dictator-macos-aarch64.dmg
+          files: Dictator-macos-aarch64.dmg
           body_path: /tmp/release-notes.md

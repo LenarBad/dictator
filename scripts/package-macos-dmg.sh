@@ -51,7 +51,7 @@ APP="$(find_app)" || {
   exit 1
 }
 
-# Re-apply the ad-hoc signature + runtime entitlements, mirroring package-macos-zip.sh.
+# Re-apply the ad-hoc signature + runtime entitlements.
 if [[ -f "$ENTITLEMENTS" ]]; then
   codesign --force --sign - --options runtime --entitlements "$ENTITLEMENTS" --timestamp=none "$APP"
 else

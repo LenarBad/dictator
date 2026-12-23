@@ -6,7 +6,7 @@
 
 | Система | Файл | Куда |
 |---|---|---|
-| Mac | `Dictator-macos-aarch64.app.zip` (~290 МБ) | папка **Программы** |
+| Mac | `Dictator-macos-aarch64.dmg` (~215 МБ) | перетащить в **Программы** |
 | Windows | `Dictator-windows-x64.exe` (~290 МБ) | NSIS-установщик; zip — запасной портативный прогон |
 | Android | `Dictator-android-arm64.apk` | APK из релиза с тегом `android-v*`; в Play Store не выходит |
 
@@ -14,15 +14,14 @@
 
 ## Mac
 
-### 1. Скачайте zip
+### 1. Скачайте DMG
 
 1. Откройте страницу [Releases](https://github.com/LenarBad/dictator/releases/latest).
-2. Скачайте **Dictator-macos-aarch64.app.zip** (программа и модель распознавания вместе).
-3. В «Загрузках» дважды щёлкните zip — появится **Dictator.app**.
+2. Скачайте **Dictator-macos-aarch64.dmg** (программа и модель распознавания вместе).
 
-### 2. Положите в «Программы»
+### 2. Установите
 
-Перетащите `Dictator.app` в папку **Программы** (`/Applications`).
+Откройте DMG и перетащите `Dictator.app` в папку **Программы** (`/Applications`).
 
 Не оставляйте его в «Загрузках»: разрешения macOS привязаны к конкретному файлу.
 

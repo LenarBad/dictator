@@ -12,7 +12,7 @@ Speak — the text appears. On-device Russian STT. No cloud, no account.
   <img src="docs/hero.svg" alt="Запись: волна, таймер, хоткей. Текст появляется в Заметках." width="720">
 </p>
 
-**[Скачать](https://github.com/LenarBad/dictator/releases/latest)** — Mac: `Dictator-macos-aarch64.app.zip`; Windows: `Dictator-windows-x64.exe` (около 290 МБ, программа и модель вместе). Android: `Dictator-android-arm64.apk` в [релизах с тегом `android-v*`](https://github.com/LenarBad/dictator/releases).
+**[Скачать](https://github.com/LenarBad/dictator/releases/latest)** — Mac: `Dictator-macos-aarch64.dmg`; Windows: `Dictator-windows-x64.exe` (около 290 МБ, программа и модель вместе). Android: `Dictator-android-arm64.apk` в [релизах с тегом `android-v*`](https://github.com/LenarBad/dictator/releases).
 
 `⌃⇧D` / `Ctrl+Shift+D` начинает запись. Сверху экрана бежит волна. Ещё раз — текст в активном поле.
 
@@ -41,8 +41,8 @@ Speak — the text appears. On-device Russian STT. No cloud, no account.
 
 Чип **Apple** (M1–M4), **macOS 12+**. Intel пока не собираем.
 
-1. Скачайте `Dictator-macos-aarch64.app.zip` из [Releases](https://github.com/LenarBad/dictator/releases/latest)
-2. Перетащите `Dictator.app` в **Программы**
+1. Скачайте `Dictator-macos-aarch64.dmg` из [Releases](https://github.com/LenarBad/dictator/releases/latest)
+2. Откройте DMG и перетащите `Dictator.app` в **Программы**
 3. Первый запуск: правый клик → **Открыть** (ad-hoc подпись, Gatekeeper предупредит). Не жмите **Move to Trash**
 4. Включите **Микрофон** и **Универсальный доступ** для `/Applications/Dictator.app`
 
@@ -76,7 +76,7 @@ Offline Russian dictation: speak, and the text is pasted into the focused field.
 
 Android 10+ (arm64) gets a native app: a voice keyboard that commits text into the focused field, plus a Quick Settings tile that copies to the clipboard. Sideload `Dictator-android-arm64.apk` from the `android-v*` releases; it is not on the Play Store. See [docs/ANDROID.md](docs/ANDROID.md).
 
-Download from [Releases](https://github.com/LenarBad/dictator/releases/latest): `Dictator-macos-aarch64.app.zip` or `Dictator-windows-x64.exe`. The Mac build is ad-hoc signed, so Gatekeeper will warn; on Windows, SmartScreen will warn (no Authenticode). Enable the microphone (and on Mac, Accessibility). A recording pill appears at the top of the screen while you speak.
+Download from [Releases](https://github.com/LenarBad/dictator/releases/latest): `Dictator-macos-aarch64.dmg` or `Dictator-windows-x64.exe`. The Mac build is ad-hoc signed, so Gatekeeper will warn; on Windows, SmartScreen will warn (no Authenticode). Enable the microphone (and on Mac, Accessibility). A recording pill appears at the top of the screen while you speak.
 
 Full install steps (Russian): [docs/INSTALL.md](docs/INSTALL.md). Threat model: [SECURITY.md](SECURITY.md). Once installed, the app never contacts the network on its own; the only exception is the manual update check (Settings → «Обновления»), a single version-only request to GitHub.
 
