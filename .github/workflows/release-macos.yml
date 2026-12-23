@@ -73,6 +73,12 @@ jobs:
       - name: Zip .app
         run: bash scripts/package-macos-zip.sh
 
+      - name: Install create-dmg
+        run: brew install create-dmg
+
+      - name: Build DMG
+        run: bash scripts/package-macos-dmg.sh
+
       - name: Compose release notes
         id: notes
         if: startsWith(github.ref, 'refs/tags/')
@@ -93,12 +99,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Dictator-macos-aarch64
-          path: Dictator-macos-aarch64.app.zip
+          path: |
+            Dictator-macos-aarch64.app.zip
+            Dictator-macos-aarch64.dmg
           if-no-files-found: error
 
       - name: Attach zip to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: Dictator-macos-aarch64.app.zip
+          files: |
+            Dictator-macos-aarch64.app.zip
+            Dictator-macos-aarch64.dmg
           body_path: /tmp/release-notes.md
