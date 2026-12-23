@@ -37,242 +37,306 @@
         </div>
       </section>
 
-      <form id="settings-form">
-        <section>
-          <h2>Диктовка</h2>
+      <nav class="tabs" role="tablist" aria-label="Разделы">
+        <button type="button" id="tab-settings" role="tab" aria-selected="true" aria-controls="panel-settings">
+          Настройки
+        </button>
+        <button
+          type="button"
+          id="tab-dictionary"
+          role="tab"
+          aria-selected="false"
+          tabindex="-1"
+          aria-controls="panel-dictionary"
+        >
+          Словарь
+        </button>
+      </nav>
+
+      <div id="panel-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings">
+        <form id="settings-form">
+          <section>
+            <h2>Запись</h2>
+            <div class="group">
+              <div class="row">
+                <div class="row-copy">
+                  <span class="row-title">Хоткей</span>
+                  <span class="hint">Кликните и нажмите сочетание</span>
+                </div>
+                <button type="button" id="hotkey-display" class="hotkey" aria-label="Изменить хоткей">
+                  —
+                </button>
+                <input id="hotkey" type="hidden" />
+              </div>
+              <div class="row mic">
+                <div class="row-copy">
+                  <label class="row-title" for="microphone_name">Микрофон</label>
+                  <span class="hint" id="mic-hint" hidden></span>
+                </div>
+                <select id="microphone_name"></select>
+              </div>
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="ptt_enabled">Зажать и говорить</label>
+                  <span class="hint" id="ptt-hint">Правый ⌘</span>
+                </div>
+                <label class="switch">
+                  <input id="ptt_enabled" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div class="row ptt-key nested">
+                <div class="row-copy">
+                  <label class="row-title" for="ptt_key">Клавиша</label>
+                  <span class="hint">Только модификатор</span>
+                </div>
+                <select id="ptt_key">
+                  <option value="right_command">Правый ⌘</option>
+                  <option value="left_command">Левый ⌘</option>
+                  <option value="right_control">Правый Ctrl</option>
+                  <option value="left_control">Левый Ctrl</option>
+                  <option value="right_option">Правый Option / Alt</option>
+                </select>
+              </div>
+              <div class="row nested">
+                <div class="row-copy">
+                  <label class="row-title" for="ptt_double_tap_lock">Двойное нажатие запирает запись</label>
+                  <span class="hint">Короткий повторный тап пишет без удержания</span>
+                </div>
+                <label class="switch">
+                  <input id="ptt_double_tap_lock" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2>Распознавание</h2>
+            <div class="group">
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="preload_model">Предзагрузка модели</label>
+                  <span class="hint">GigaAM-v3, полностью локально</span>
+                </div>
+                <label class="switch">
+                  <input id="preload_model" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="strip_fillers">Убирать „э-э“ и „м-м“</label>
+                  <span class="hint">Без сети и без модели</span>
+                </div>
+                <label class="switch">
+                  <input id="strip_fillers" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <p class="sub-head">Диаризация</p>
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="diarization_enabled">Разделять говорящих</label>
+                  <span class="hint">В диалоге подпишет, кто говорил. Дольше распознаёт</span>
+                </div>
+                <label class="switch">
+                  <input id="diarization_enabled" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div class="row speakers nested">
+                <div class="row-copy">
+                  <label class="row-title" for="diarization_speakers">Спикеров</label>
+                  <span class="hint">Сколько человек будет в записи</span>
+                </div>
+                <select id="diarization_speakers">
+                  <option value="-1">Авто</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </div>
+              <div class="row nested">
+                <div class="row-copy">
+                  <label class="row-title" for="diarization_chunked">По ходу записи</label>
+                  <span class="hint">Эксперимент. Разбирает диалог кусками, пока идёт запись</span>
+                </div>
+                <label class="switch">
+                  <input id="diarization_chunked" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2>Вставка текста</h2>
+            <div class="group">
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="paste_enabled">Авто-вставка</label>
+                  <span class="hint">В поле, которое сейчас в фокусе. Выключено — только буфер</span>
+                </div>
+                <label class="switch">
+                  <input id="paste_enabled" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div class="row nested">
+                <div class="row-copy">
+                  <label class="row-title" for="paste_only_original_field">Вставлять только в исходное поле</label>
+                  <span class="hint">Если за запись фокус уехал, текст останется в буфере</span>
+                </div>
+                <label class="switch">
+                  <input id="paste_only_original_field" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2>История</h2>
+            <div class="group">
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="history_enabled">Помнить последние диктовки</label>
+                  <span class="hint">Двадцать последних фраз, только в памяти. Выключенный тумблер стирает список</span>
+                </div>
+                <label class="switch">
+                  <input id="history_enabled" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div class="row">
+                <div class="row-copy">
+                  <label class="row-title" for="history_audio">Помнить ещё и звук</label>
+                  <span class="hint">До минуты на фразу, только в памяти. Длиннее — только текст</span>
+                </div>
+                <label class="switch">
+                  <input id="history_audio" type="checkbox" />
+                  <span class="knob"></span>
+                </label>
+              </div>
+              <div id="history-list" class="history-list" hidden></div>
+              <p id="history-empty" class="history-empty">Здесь появятся последние фразы.</p>
+              <div class="row history-foot">
+                <div class="row-copy">
+                  <span class="row-title">Стереть историю</span>
+                  <span class="hint">Последняя фраза останется — её держат меню и словарь</span>
+                </div>
+                <button type="button" id="history-clear" class="ghost">Стереть</button>
+              </div>
+            </div>
+          </section>
+
+          <p id="form-status" class="form-status" hidden></p>
+        </form>
+
+        <section id="permissions">
+          <h2>Разрешения</h2>
           <div class="group">
-            <div class="row">
+            <div class="row perm" id="perm-mic">
+              <span id="mic-dot" class="perm-dot" data-state="info" aria-hidden="true"></span>
               <div class="row-copy">
-                <span class="row-title">Хоткей</span>
-                <span class="hint">Кликните и нажмите сочетание</span>
+                <p class="row-title">Микрофон</p>
+                <p id="mic-status" class="hint">Нужен, чтобы писать голос</p>
               </div>
-              <button type="button" id="hotkey-display" class="hotkey" aria-label="Изменить хоткей">
-                —
-              </button>
-              <input id="hotkey" type="hidden" />
+              <button type="button" id="open-mic" class="ghost">Открыть</button>
             </div>
-            <div class="row">
+            <div class="row perm" id="perm-ax">
+              <span id="ax-dot" class="perm-dot" data-state="unknown" aria-hidden="true"></span>
               <div class="row-copy">
-                <label class="row-title" for="paste_enabled">Авто-вставка</label>
-                <span class="hint">В поле, которое сейчас в фокусе. Выключено — только буфер</span>
+                <p class="row-title">Универсальный доступ</p>
+                <p id="ax-status" class="hint">Проверка…</p>
               </div>
-              <label class="switch">
-                <input id="paste_enabled" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="paste_only_original_field">Вставлять только в исходное поле</label>
-                <span class="hint">Если за запись фокус уехал, текст останется в буфере</span>
-              </div>
-              <label class="switch">
-                <input id="paste_only_original_field" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="strip_fillers">Убирать „э-э“ и „м-м“</label>
-                <span class="hint">Без сети и без модели</span>
-              </div>
-              <label class="switch">
-                <input id="strip_fillers" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="ptt_enabled">Зажать и говорить</label>
-                <span class="hint" id="ptt-hint">Правый ⌘</span>
-              </div>
-              <label class="switch">
-                <input id="ptt_enabled" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row ptt-key">
-              <div class="row-copy">
-                <label class="row-title" for="ptt_key">Клавиша</label>
-                <span class="hint">Только модификатор</span>
-              </div>
-              <select id="ptt_key">
-                <option value="right_command">Правый ⌘</option>
-                <option value="left_command">Левый ⌘</option>
-                <option value="right_control">Правый Ctrl</option>
-                <option value="left_control">Левый Ctrl</option>
-                <option value="right_option">Правый Option / Alt</option>
-              </select>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="ptt_double_tap_lock">Двойное нажатие запирает запись</label>
-                <span class="hint">Короткий повторный тап пишет без удержания</span>
-              </div>
-              <label class="switch">
-                <input id="ptt_double_tap_lock" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="preload_model">Предзагрузка модели</label>
-                <span class="hint">GigaAM-v3, полностью локально</span>
-              </div>
-              <label class="switch">
-                <input id="preload_model" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div class="row mic">
-              <div class="row-copy">
-                <label class="row-title" for="microphone_name">Микрофон</label>
-                <span class="hint" id="mic-hint" hidden></span>
-              </div>
-              <select id="microphone_name"></select>
+              <button type="button" id="open-ax" class="ghost">Открыть</button>
             </div>
           </div>
         </section>
 
-        <section>
-          <h2>Диаризация</h2>
+        <section id="updates">
+          <h2>Обновления</h2>
           <div class="group">
             <div class="row">
               <div class="row-copy">
-                <label class="row-title" for="diarization_enabled">Разделять говорящих</label>
-                <span class="hint">В диалоге подпишет, кто говорил. Дольше распознаёт</span>
+                <span class="row-title">Проверить обновления</span>
+                <span class="hint">Один запрос к GitHub по нажатию. Приложение в остальном офлайн</span>
               </div>
-              <label class="switch">
-                <input id="diarization_enabled" type="checkbox" />
-                <span class="knob"></span>
-              </label>
+              <button type="button" id="check-update" class="ghost">Проверить</button>
             </div>
-            <div class="row speakers">
-              <div class="row-copy">
-                <label class="row-title" for="diarization_speakers">Спикеров</label>
-                <span class="hint">Сколько человек будет в записи</span>
-              </div>
-              <select id="diarization_speakers">
-                <option value="-1">Авто</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-              </select>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="diarization_chunked">По ходу записи</label>
-                <span class="hint">Эксперимент. Разбирает диалог кусками, пока идёт запись</span>
-              </div>
-              <label class="switch">
-                <input id="diarization_chunked" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
+            <p id="update-status" class="update-status" hidden></p>
+            <button type="button" id="download-update" class="ghost update-download" hidden>Скачать</button>
           </div>
         </section>
+      </div>
 
-        <section>
-          <h2>История</h2>
+      <div id="panel-dictionary" class="panel" role="tabpanel" aria-labelledby="tab-dictionary" hidden>
+        <section id="dictionary" aria-label="Словарь">
           <div class="group">
-            <div class="row">
+            <table class="dict">
+              <colgroup>
+                <col />
+                <col />
+                <col class="cases" />
+                <col class="act" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Слышит</th>
+                  <th scope="col">Писать так</th>
+                  <th scope="col" class="mid">Падежи</th>
+                  <th scope="col"><span class="sr">Действие</span></th>
+                </tr>
+              </thead>
+              <tbody id="dict-rules">
+                <tr id="dict-empty">
+                  <td colspan="4">Напишите, как модель слышит слово, и как его писать.</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>
+                    <input id="dict-add-heard" class="dict-field" type="text" aria-label="Слышит, новое правило" placeholder="маша" spellcheck="false" autocomplete="off" />
+                  </td>
+                  <td>
+                    <input id="dict-add-write" class="dict-field" type="text" aria-label="Писать так, новое правило" placeholder="Маша" spellcheck="false" autocomplete="off" />
+                  </td>
+                  <td class="mid">
+                    <input id="dict-add-cases" type="checkbox" aria-label="Падежи, новое правило" />
+                  </td>
+                  <td>
+                    <button type="button" class="ghost" id="dict-add">Добавить</button>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+            <p id="dict-error" class="dict-error" hidden></p>
+            <div class="dict-check">
               <div class="row-copy">
-                <label class="row-title" for="history_enabled">Помнить последние диктовки</label>
-                <span class="hint">Двадцать последних фраз, только в памяти. Выключенный тумблер стирает список</span>
+                <label class="row-title" for="dict-check">Проверить</label>
+                <span class="hint">Та же замена, что при диктовке. Микрофон не нужен</span>
               </div>
-              <label class="switch">
-                <input id="history_enabled" type="checkbox" />
-                <span class="knob"></span>
-              </label>
+              <div class="dict-check-row">
+                <input id="dict-check" class="dict-field" type="text" placeholder="залей на гит хаб" spellcheck="false" autocomplete="off" />
+                <output id="dict-check-out" for="dict-check" aria-label="Результат"></output>
+              </div>
             </div>
-            <div class="row">
-              <div class="row-copy">
-                <label class="row-title" for="history_audio">Помнить ещё и звук</label>
-                <span class="hint">До минуты на фразу, только в памяти. Длиннее — только текст</span>
-              </div>
-              <label class="switch">
-                <input id="history_audio" type="checkbox" />
-                <span class="knob"></span>
-              </label>
-            </div>
-            <div id="history-list" class="history-list" hidden></div>
-            <p id="history-empty" class="history-empty">Здесь появятся последние фразы.</p>
-            <div class="row history-foot">
-              <div class="row-copy">
-                <span class="row-title">Стереть историю</span>
-                <span class="hint">Последняя фраза останется — её держат меню и словарь</span>
-              </div>
-              <button type="button" id="history-clear" class="ghost">Стереть</button>
+            <div class="dict-from-last">
+              <button type="button" class="ghost" id="dict-from-last" hidden>Добавить из последней диктовки</button>
             </div>
           </div>
         </section>
+        <template id="dict-rule">
+          <tr class="rule">
+            <td><input class="heard dict-field" type="text" aria-label="Слышит" spellcheck="false" autocomplete="off" /></td>
+            <td><input class="write dict-field" type="text" aria-label="Писать так" spellcheck="false" autocomplete="off" /></td>
+            <td class="mid"><input class="cases" type="checkbox" aria-label="Падежи" /></td>
+            <td><button type="button" class="ghost delete">Удалить</button></td>
+          </tr>
+        </template>
+      </div>
 
-        <p id="form-status" class="form-status" hidden></p>
-      </form>
-
-      <section id="dictionary">
-        <h2>Словарь</h2>
-        <div class="group">
-          <table class="dict">
-            <colgroup>
-              <col />
-              <col />
-              <col class="cases" />
-              <col class="act" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Слышит</th>
-                <th scope="col">Писать так</th>
-                <th scope="col" class="mid">Падежи</th>
-                <th scope="col"><span class="sr">Действие</span></th>
-              </tr>
-            </thead>
-            <tbody id="dict-rules">
-              <tr id="dict-empty">
-                <td colspan="4">Напишите, как модель слышит слово, и как его писать.</td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>
-                  <input id="dict-add-heard" class="dict-field" type="text" aria-label="Слышит, новое правило" placeholder="маша" spellcheck="false" autocomplete="off" />
-                </td>
-                <td>
-                  <input id="dict-add-write" class="dict-field" type="text" aria-label="Писать так, новое правило" placeholder="Маша" spellcheck="false" autocomplete="off" />
-                </td>
-                <td class="mid">
-                  <input id="dict-add-cases" type="checkbox" aria-label="Падежи, новое правило" />
-                </td>
-                <td>
-                  <button type="button" class="ghost" id="dict-add">Добавить</button>
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-          <p id="dict-error" class="dict-error" hidden></p>
-          <div class="dict-check">
-            <div class="row-copy">
-              <label class="row-title" for="dict-check">Проверить</label>
-              <span class="hint">Та же замена, что при диктовке. Микрофон не нужен</span>
-            </div>
-            <div class="dict-check-row">
-              <input id="dict-check" class="dict-field" type="text" placeholder="залей на гит хаб" spellcheck="false" autocomplete="off" />
-              <output id="dict-check-out" for="dict-check" aria-label="Результат"></output>
-            </div>
-          </div>
-          <div class="dict-from-last">
-            <button type="button" class="ghost" id="dict-from-last" hidden>Добавить из последней диктовки</button>
-          </div>
-        </div>
-      </section>
-      <template id="dict-rule">
-        <tr class="rule">
-          <td><input class="heard dict-field" type="text" aria-label="Слышит" spellcheck="false" autocomplete="off" /></td>
-          <td><input class="write dict-field" type="text" aria-label="Писать так" spellcheck="false" autocomplete="off" /></td>
-          <td class="mid"><input class="cases" type="checkbox" aria-label="Падежи" /></td>
-          <td><button type="button" class="ghost delete">Удалить</button></td>
-        </tr>
-      </template>
       <template id="history-item">
         <div class="row history-item">
           <div class="row-copy">
@@ -283,43 +347,6 @@
           <button type="button" class="ghost listen" hidden>Слушать</button>
         </div>
       </template>
-
-      <section id="permissions">
-        <h2>Разрешения</h2>
-        <div class="group">
-          <div class="row perm" id="perm-mic">
-            <span id="mic-dot" class="perm-dot" data-state="info" aria-hidden="true"></span>
-            <div class="row-copy">
-              <p class="row-title">Микрофон</p>
-              <p id="mic-status" class="hint">Нужен, чтобы писать голос</p>
-            </div>
-            <button type="button" id="open-mic" class="ghost">Открыть</button>
-          </div>
-          <div class="row perm" id="perm-ax">
-            <span id="ax-dot" class="perm-dot" data-state="unknown" aria-hidden="true"></span>
-            <div class="row-copy">
-              <p class="row-title">Универсальный доступ</p>
-              <p id="ax-status" class="hint">Проверка…</p>
-            </div>
-            <button type="button" id="open-ax" class="ghost">Открыть</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="updates">
-        <h2>Обновления</h2>
-        <div class="group">
-          <div class="row">
-            <div class="row-copy">
-              <span class="row-title">Проверить обновления</span>
-              <span class="hint">Один запрос к GitHub по нажатию. Приложение в остальном офлайн</span>
-            </div>
-            <button type="button" id="check-update" class="ghost">Проверить</button>
-          </div>
-          <p id="update-status" class="update-status" hidden></p>
-          <button type="button" id="download-update" class="ghost update-download" hidden>Скачать</button>
-        </div>
-      </section>
     </main>
   </body>
 </html>

@@ -375,6 +375,32 @@ function syncHistoryOptions() {
   audio.closest(".row")?.classList.toggle("muted", !enabled);
 }
 
+type TabId = "settings" | "dictionary";
+
+const TAB_STORAGE_KEY = "dictator.active-tab";
+
+function applyTab(tab: TabId) {
+  const panels: Record<TabId, HTMLElement | null> = {
+    settings: document.querySelector("#panel-settings"),
+    dictionary: document.querySelector("#panel-dictionary"),
+  };
+  for (const id of ["settings", "dictionary"] as const) {
+    const active = id === tab;
+    const button = document.querySelector<HTMLButtonElement>(`#tab-${id}`);
+    if (button) {
+      button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
+    }
+    const panel = panels[id];
+    if (panel) panel.hidden = !active;
+  }
+  try {
+    localStorage.setItem(TAB_STORAGE_KEY, tab);
+  } catch {
+    /* browser preview */
+  }
+}
+
 function queueSave() {
   if (capturingHotkey) return;
   window.clearTimeout(saveTimer);
@@ -543,6 +569,26 @@ window.addEventListener("DOMContentLoaded", async () => {
     const status = await invoke<AppStatus>("toggle_recording");
     applyStatus(status, STATUS_LABEL[status]);
   });
+
+  for (const id of ["settings", "dictionary"] as const) {
+    document.querySelector(`#tab-${id}`)?.addEventListener("click", () => applyTab(id));
+  }
+  document.querySelector(".tabs")?.addEventListener("keydown", (event: Event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next: TabId =
+      document.querySelector("#tab-settings")?.getAttribute("aria-selected") === "true"
+        ? "dictionary"
+        : "settings";
+    applyTab(next);
+    document.querySelector<HTMLElement>(`#tab-${next}`)?.focus();
+  });
+  try {
+    applyTab(localStorage.getItem(TAB_STORAGE_KEY) === "dictionary" ? "dictionary" : "settings");
+  } catch {
+    applyTab("settings");
+  }
 
   document.querySelector("#open-mic")?.addEventListener("click", () => {
     void invoke("open_permission", { kind: "microphone" });
