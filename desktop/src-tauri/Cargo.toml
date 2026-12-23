@@ -1,6 +1,6 @@
 [package]
 name = "dictator-desktop"
-version = "0.7.4"
+version = "0.7.5"
 description = "Dictator desktop shell (tray, hotkey, settings)"
 authors = ["LenarBad"]
 edition = "2021"
